@@ -1,8 +1,8 @@
 """Функция «Договорённости с клиентом».
 
-Поток: кнопка → номер проекта (123-45) → голосовое → распознавание (Whisper) →
-структурирование (Claude, строго без домыслов) → строка в отдельную Google-таблицу.
-Сотруднику — только подтверждение, без текста расшифровки.
+Поток: кнопка → проект → голосовое или текст → распознавание (Whisper) →
+оформление (Claude, строго без домыслов) → готовая договорённость СРАЗУ в чат
+сотруднику (её можно переслать/скопировать) → дубль строкой в Google-таблицу.
 """
 from __future__ import annotations
 
@@ -84,8 +84,8 @@ async def get_project(
     await message.answer(t("agr_ask_voice", lang), reply_markup=kb.cancel_menu())
 
 
-@router.message(AgreementStates.voice, F.voice)
-async def get_voice(
+@router.message(AgreementStates.voice, F.voice | F.text)
+async def get_notes(
     message: Message,
     state: FSMContext,
     config: Config,
@@ -110,26 +110,29 @@ async def get_voice(
     await message.answer(t("agr_processing", lang))
     await message.bot.send_chat_action(message.chat.id, "typing")
 
-    try:
-        transcript, detected = await voice_to_text(
-            message.bot, message.voice, transcriber
-        )
-    except Exception as err:  # noqa: BLE001
-        logging.exception("Ошибка распознавания голосового")
-        await alert_admin(
-            message.bot,
-            config,
-            "⚠️ <b>Договорённости: не удалось распознать голосовое</b>\n"
-            f"Причина: {html.escape(f'{type(err).__name__}: {err}'[:500])}",
-        )
-        await message.answer(t("agr_error", lang), reply_markup=kb.main_menu(is_admin))
-        return
+    if message.voice:
+        try:
+            transcript, detected = await voice_to_text(
+                message.bot, message.voice, transcriber
+            )
+        except Exception as err:  # noqa: BLE001
+            logging.exception("Ошибка распознавания голосового")
+            await alert_admin(
+                message.bot,
+                config,
+                "⚠️ <b>Договорённости: не удалось распознать голосовое</b>\n"
+                f"Причина: {html.escape(f'{type(err).__name__}: {err}'[:500])}",
+            )
+            await message.answer(t("agr_error", lang), reply_markup=kb.main_menu(is_admin))
+            return
+    else:
+        transcript, detected = (message.text or "").strip(), lang
 
     if not transcript:
         await message.answer(t("agr_error", lang), reply_markup=kb.main_menu(is_admin))
         return
 
-    # Оформление через Claude. Если Claude недоступен — записываем расшифровку
+    # Оформление через Claude. Если Claude недоступен — фиксируем расшифровку
     # как есть, чтобы договорённость не потерялась.
     structured = transcript
     claude_problem = ""
@@ -144,6 +147,12 @@ async def get_voice(
 
     now = now_dubai().strftime("%d.%m.%Y %H:%M")
     name = message.from_user.full_name
+
+    # 1) Сразу присылаем готовую договорённость сотруднику — её можно переслать
+    #    или скопировать во внутренний чат.
+    await _send_agreement(message, project, now, name, structured, bool(claude_problem), lang)
+
+    # 2) Дублируем в таблицу (как раньше).
     header = ["Дата", "Сотрудник", "Проект", "Расшифровка"]
     row = [now, name, project, structured]
     try:
@@ -153,7 +162,7 @@ async def get_voice(
     except Exception as err:  # noqa: BLE001
         # Таблица недоступна — договорённость не теряем: целиком отправляем админу.
         logging.exception("Ошибка сохранения договорённостей")
-        delivered = await alert_admin(
+        await alert_admin(
             message.bot,
             config,
             "⚠️ <b>Договорённость не записалась в таблицу</b>\n"
@@ -161,10 +170,7 @@ async def get_voice(
             "Вот она целиком, чтобы не потерялась 👇",
             f"🕒 {now}\n👤 {name}\n📁 Проект: {project}\n\n{structured}",
         )
-        await message.answer(
-            t("agr_saved_backup" if delivered else "agr_error", lang),
-            reply_markup=kb.main_menu(is_admin),
-        )
+        await message.answer(t("agr_saved_backup", lang), reply_markup=kb.main_menu(is_admin))
         return
 
     await message.answer(t("agr_saved", lang), reply_markup=kb.main_menu(is_admin))
@@ -173,7 +179,7 @@ async def get_voice(
         await alert_admin(
             message.bot,
             config,
-            "⚠️ Claude не смог оформить договорённость — в таблицу записана "
+            "⚠️ Claude не смог оформить договорённость — сотруднику и в таблицу ушла "
             f"расшифровка как есть.\nПричина: {html.escape(claude_problem)}",
         )
 
@@ -186,6 +192,34 @@ async def get_voice(
             )
         except Exception:  # noqa: BLE001
             logging.warning("Не удалось отправить уведомление админу о договорённости")
+
+
+async def _send_agreement(
+    message: Message, project: str, now: str, name: str, text: str, raw: bool, lang: str
+) -> None:
+    """Готовая договорённость сотруднику — одним сообщением (длинную режем на части)."""
+    head = (
+        f"🤝 <b>{t('agr_result_title', lang)}</b>\n"
+        f"📁 {t('agr_result_project', lang)}: {html.escape(project)}\n"
+        f"🕒 {now}\n"
+        f"👤 {html.escape(name)}\n\n"
+    )
+    if raw:
+        head += f"<i>{t('agr_result_raw', lang)}</i>\n\n"
+    body = html.escape(text)
+    parts, chunk = [], head
+    for line in body.split("\n"):
+        while len(line) > 3800:  # очень длинная строка без переносов
+            parts.append(chunk)
+            chunk, line = line[:3800], line[3800:]
+        if len(chunk) + len(line) + 1 > 3900:
+            parts.append(chunk)
+            chunk = ""
+        chunk += line + "\n"
+    parts.append(chunk)
+    for part in parts:
+        if part.strip():
+            await message.answer(part)
 
 
 @router.message(AgreementStates.voice)

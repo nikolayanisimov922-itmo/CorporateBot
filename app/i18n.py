@@ -148,32 +148,38 @@ TEXTS: dict[str, dict[str, str]] = {
     "agr_ask_voice": {
         "ru": (
             "Супер, что у вас состоялась встреча с клиентом! 🎙\n\n"
-            "Зафиксируйте ключевые договорённости <b>голосовым сообщением</b>."
+            "Зафиксируйте ключевые договорённости <b>голосовым сообщением</b> или текстом."
         ),
         "en": (
             "Great that you had a meeting with the client! 🎙\n\n"
-            "Record the key agreements as a <b>voice message</b>."
+            "Record the key agreements as a <b>voice message</b> or as text."
         ),
     },
     "agr_need_voice": {
-        "ru": "Пожалуйста, отправьте именно <b>голосовое сообщение</b> (или нажмите «Отмена»).",
-        "en": "Please send a <b>voice message</b> (or press «Cancel»).",
+        "ru": "Пожалуйста, отправьте <b>голосовое сообщение</b> или текст (или нажмите «Отмена»).",
+        "en": "Please send a <b>voice message</b> or text (or press «Cancel»).",
     },
     "agr_processing": {
-        "ru": "Обрабатываю запись, это займёт минуту… ⏳",
-        "en": "Processing your recording, it will take a minute… ⏳",
+        "ru": "⏳ Подождите, в течение 1–2 минут сформирую договорённость и пришлю её сюда.",
+        "en": "⏳ Please wait — within 1–2 minutes I'll prepare the agreement and send it here.",
     },
     "agr_saved": {
-        "ru": "✅ Готово, всё зафиксировано!",
-        "en": "✅ Done, everything is recorded!",
+        "ru": "✅ Договорённость также сохранена в таблицу.",
+        "en": "✅ The agreement has also been saved to the table.",
     },
     "agr_saved_backup": {
-        "ru": "✅ Готово! Договорённость получена и передана руководителю.",
-        "en": "✅ Done! The notes have been received and passed to the manager.",
+        "ru": "✅ Договорённость зафиксирована и передана руководителю (таблица временно недоступна).",
+        "en": "✅ The agreement is recorded and passed to the manager (the table is temporarily unavailable).",
+    },
+    "agr_result_title": {"ru": "Договорённость с клиентом", "en": "Client agreement"},
+    "agr_result_project": {"ru": "Проект", "en": "Project"},
+    "agr_result_raw": {
+        "ru": "Оформить автоматически не получилось — ниже текст как есть.",
+        "en": "Automatic formatting failed — the text is below as is.",
     },
     "agr_error": {
-        "ru": "❌ Не получилось сохранить. Попробуйте записать голосовое ещё раз.",
-        "en": "❌ Couldn't save. Please try recording the voice message again.",
+        "ru": "❌ Не получилось обработать. Попробуйте отправить голосовое или текст ещё раз.",
+        "en": "❌ Couldn't process it. Please try sending the voice message or text again.",
     },
     "agr_not_configured": {
         "ru": "⚠️ Функция пока не настроена. Сообщите администратору.",

@@ -10,6 +10,7 @@ from app.handlers import (
     expenses,
     knowledge,
     management,
+    meetings,
     menu,
     reimburse,
     vacation,
@@ -30,5 +31,6 @@ def setup_routers() -> Router:
     router.include_router(vacation.router)
     router.include_router(billing.router)
     router.include_router(reimburse.router)
+    router.include_router(meetings.router)
     router.include_router(menu.router)
     return router

@@ -683,6 +683,7 @@ async def sheets_check(message: Message, config: Config, sheets: SheetsClient | 
         ("📈 План-факт", config.mgmt_plan_sheet_id, False),
         ("📈 Найм", config.mgmt_hiring_sheet_id, False),
         ("💵 Финансы (зеркало ДДС)", config.mgmt_finance_sheet_id, False),
+        ("🎧 Транскрибация встреч", config.meetings_sheet_id, True),
         ("🌴 Отпуска", config.vacation_sheet_id, False),
     ]
     await message.answer("🔎 Проверяю доступ бота к таблицам…")

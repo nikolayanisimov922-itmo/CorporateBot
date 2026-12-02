@@ -85,6 +85,8 @@ class Config:
     mgmt_hiring_sheet_id: str = ""
     # Зеркало финансовой таблицы «ДДС ОАЭ 2026» (Apps Script deploy/sync_finance.gs).
     mgmt_finance_sheet_id: str = ""
+    # «Транскрибация встреч» (tl;dv → Apps Script). Боту — «Редактор» (ставит отметку в H).
+    meetings_sheet_id: str = ""
     # Таблица отпусков (HR) — для «🌴 Мой отпуск». Боту — доступ «Читатель».
     vacation_sheet_id: str = ""
     # Модель для «💬 Спросить»; пусто — та же, что у всего бота.
@@ -118,6 +120,8 @@ class Config:
 
 # «Финансы - для бота» (Мой диск Николая) — зеркало «ДДС ОАЭ 2026».
 FINANCE_DEFAULT_SHEET = "1DZgGpfD2fBMyS1xDvPv5pfkx4Wa6Fj1oYeK6iEj4djY"
+# «Транскрибация встреч» (tl;dv → Apps Script). Боту выдан «Редактор».
+MEETINGS_DEFAULT_SHEET = "1CauJd55i_JvINzQayn2GicrSdASpZ9C6db8_0eYTEI0"
 
 
 def load_config() -> Config:
@@ -179,6 +183,7 @@ def load_config() -> Config:
         mgmt_plan_sheet_id=_get("MGMT_PLAN_SHEET_ID"),
         mgmt_hiring_sheet_id=_get("MGMT_HIRING_SHEET_ID"),
         mgmt_finance_sheet_id=_get("MGMT_FINANCE_SHEET_ID") or FINANCE_DEFAULT_SHEET,
+        meetings_sheet_id=_get("MEETINGS_SHEET_ID") or MEETINGS_DEFAULT_SHEET,
         mgmt_model=_get("MGMT_MODEL"),
         vacation_sheet_id=_get("VACATION_SHEET_ID"),
         claude_low_balance_usd=_float(_get("CLAUDE_LOW_BALANCE_USD", "2"), 2.0),

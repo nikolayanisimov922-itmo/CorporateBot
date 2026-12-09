@@ -87,6 +87,9 @@ class Config:
     mgmt_finance_sheet_id: str = ""
     # «Транскрибация встреч» (tl;dv → Apps Script). Боту — «Редактор» (ставит отметку в H).
     meetings_sheet_id: str = ""
+    # «📊 Анализ чатов WhatsApp»: адрес сервиса wa-collector и кому доступно (+ админ).
+    wa_monitor_url: str = "http://127.0.0.1:8001"
+    wa_monitor_ids: list = field(default_factory=list)
     # Таблица отпусков (HR) — для «🌴 Мой отпуск». Боту — доступ «Читатель».
     vacation_sheet_id: str = ""
     # Модель для «💬 Спросить»; пусто — та же, что у всего бота.
@@ -103,6 +106,10 @@ class Config:
     def is_admin(self, user_id: int) -> bool:
         """True только для владельца бота (по числовому Telegram ID)."""
         return self.admin_id != 0 and user_id == self.admin_id
+
+    def is_wa_monitor(self, user_id: int) -> bool:
+        """Доступ к «📊 Анализ чатов WhatsApp»: WA_MONITOR_ALLOWED_IDS и админ."""
+        return user_id in self.wa_monitor_ids or self.is_admin(user_id)
 
     def is_mgmt(self, user_id: int) -> bool:
         """Доступ к «📈 Управление»: руководители из MGMT_IDS и админ."""
@@ -121,6 +128,9 @@ class Config:
 # «Финансы - для бота» (Мой диск Николая) — зеркало «ДДС ОАЭ 2026».
 FINANCE_DEFAULT_SHEET = "1DZgGpfD2fBMyS1xDvPv5pfkx4Wa6Fj1oYeK6iEj4djY"
 # «Транскрибация встреч» (tl;dv → Apps Script). Боту выдан «Редактор».
+# «📊 Анализ чатов WhatsApp» — если WA_MONITOR_ALLOWED_IDS не задан: Александр, Иван,
+# Татьяна, Илья, Полина, Ева (админ Николай видит раздел всегда).
+WA_MONITOR_DEFAULT_IDS = "578077332,388030123,678564142,1407517553,465909302,237635470"
 MEETINGS_DEFAULT_SHEET = "1CauJd55i_JvINzQayn2GicrSdASpZ9C6db8_0eYTEI0"
 
 
@@ -184,6 +194,8 @@ def load_config() -> Config:
         mgmt_hiring_sheet_id=_get("MGMT_HIRING_SHEET_ID"),
         mgmt_finance_sheet_id=_get("MGMT_FINANCE_SHEET_ID") or FINANCE_DEFAULT_SHEET,
         meetings_sheet_id=_get("MEETINGS_SHEET_ID") or MEETINGS_DEFAULT_SHEET,
+        wa_monitor_url=_get("WA_MONITOR_URL") or "http://127.0.0.1:8001",
+        wa_monitor_ids=_ids(_get("WA_MONITOR_ALLOWED_IDS") or WA_MONITOR_DEFAULT_IDS),
         mgmt_model=_get("MGMT_MODEL"),
         vacation_sheet_id=_get("VACATION_SHEET_ID"),
         claude_low_balance_usd=_float(_get("CLAUDE_LOW_BALANCE_USD", "2"), 2.0),

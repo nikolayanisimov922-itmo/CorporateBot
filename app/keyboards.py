@@ -24,6 +24,7 @@ BTN_BROADCAST = "📢 Рассылка / Broadcast"
 BTN_REFRESH = "🔄 Обновить базу / Refresh"
 BTN_BALANCE = "💰 Баланс / Balance"
 BTN_MGMT = "📈 Управление / Management"
+BTN_WA = "📊 Анализ чатов WhatsApp"
 BTN_HELP = "ℹ️ Помощь / Help"
 BTN_LANG = "🌐 English / Русский"
 BTN_EXIT = "⬅️ Выйти в меню / Back to menu"
@@ -33,7 +34,7 @@ BTN_CANCEL = "❌ Отмена / Cancel"
 MAIN_BUTTONS = {
     BTN_KNOWLEDGE, BTN_SEND_DATA, BTN_AGREEMENTS, BTN_BLACKBOX, BTN_ABSENCE, BTN_ABSENCE_OLD,
     BTN_ABS_REPORT, BTN_ABS_VACATION, BTN_MENU, BTN_BROADCAST,
-    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_HELP, BTN_LANG, BTN_CANCEL,
+    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_WA, BTN_HELP, BTN_LANG, BTN_CANCEL,
 }
 
 # callback_data для подтверждения рассылки
@@ -48,12 +49,19 @@ current_user_id: contextvars.ContextVar[int | None] = contextvars.ContextVar(
     "current_user_id", default=None
 )
 _mgmt_ids: set[int] = set()
+_wa_ids: set[int] = set()
 
 
 def set_mgmt_ids(ids) -> None:
     """Вызывается при старте бота: ID руководителей из MGMT_IDS."""
     _mgmt_ids.clear()
     _mgmt_ids.update(int(i) for i in ids)
+
+
+def set_wa_ids(ids) -> None:
+    """Вызывается при старте бота: кому видна кнопка «📊 Анализ чатов WhatsApp»."""
+    _wa_ids.clear()
+    _wa_ids.update(int(i) for i in ids)
 
 
 def main_menu(is_admin: bool = False) -> ReplyKeyboardMarkup:
@@ -71,6 +79,8 @@ def main_menu(is_admin: bool = False) -> ReplyKeyboardMarkup:
     ]
     if is_admin or current_user_id.get() in _mgmt_ids:
         rows.append([KeyboardButton(text=BTN_MGMT)])
+    if is_admin or current_user_id.get() in _wa_ids:
+        rows.append([KeyboardButton(text=BTN_WA)])
     if is_admin:
         rows.append([KeyboardButton(text=BTN_BROADCAST)])
         rows.append([KeyboardButton(text=BTN_REFRESH)])

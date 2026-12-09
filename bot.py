@@ -23,6 +23,7 @@ from app.management_data import SheetCache
 from app.handlers.expenses import reminders_loop
 from app.handlers.reimburse import reminders_loop as reimburse_loop
 from app.handlers.meetings import meetings_loop
+from app.handlers.wa_monitor import health_loop as wa_health_loop
 from app.knowledge_service import KnowledgeService
 from app.middlewares import RegisterUserMiddleware
 from app.rag import Embedder, SearchIndex
@@ -153,6 +154,7 @@ async def main() -> None:
     from app import keyboards
 
     keyboards.set_mgmt_ids(config.mgmt_ids)
+    keyboards.set_wa_ids(config.wa_monitor_ids)
     expense_store = ExpenseStore()
     logging.info("Реестр пользователей: %d чел.", users.count())
 
@@ -180,6 +182,8 @@ async def main() -> None:
     asyncio.create_task(reimburse_loop(bot, config, users))
     # Транскрипты встреч (tl;dv): уведомления организаторам раз в 5 минут.
     asyncio.create_task(meetings_loop(bot, config, users, sheets))
+    # WhatsApp-мониторинг: раз в 10 минут проверка сессии (уведомления — админу).
+    asyncio.create_task(wa_health_loop(bot, config))
 
     me = await bot.get_me()
     logging.info("Бот запущен: @%s. Напишите ему /start в Telegram.", me.username)

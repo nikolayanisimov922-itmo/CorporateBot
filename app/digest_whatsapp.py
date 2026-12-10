@@ -1,0 +1,63 @@
+"""Утренний дайджест → блок «Чаты WhatsApp».
+
+Отчёт делает сервис wa-collector (POST /analyze). Здесь — разбор по рынкам:
+блоки отчёта разделены пустой строкой; блок чата начинается с 🔴 или 🟡;
+США — если название начинается с «US» или номер из списка старых американских.
+Шапку сервиса не используем — у каждого получателя своя.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from app.digest_common import OLD_US
+from app.wa_monitor import render_report
+
+RED, YELLOW = "🔴", "🟡"
+
+
+@dataclass
+class Chat:
+    color: str  # 🔴 / 🟡
+    us: bool
+    raw: str
+
+
+def parse(report: str) -> list[Chat]:
+    chats = []
+    for block in re.split(r"\n\s*\n", (report or "").strip()):
+        b = block.strip()
+        if not (b.startswith(RED) or b.startswith(YELLOW)):
+            continue  # шапка сервиса, «Проблемных чатов не найдено» и т.п.
+        color = RED if b.startswith(RED) else YELLOW
+        head = re.sub(r"^[🔴🟡\s*_#]+", "", b.split("\n", 1)[0])
+        num = re.match(r"(\d{3})-0\d", head)
+        us = head.upper().startswith("US") or bool(num and num.group(0) in OLD_US)
+        chats.append(Chat(color, us, b))
+    return chats
+
+
+def render(chats: list[Chat] | None, who: str) -> list[str]:
+    """Строки блока (HTML). who: alexander (только ОАЭ) / nikolay (ОАЭ, США) / ivan (США, ОАЭ)."""
+    if chats is None:
+        return ["💬 <b>ЧАТЫ WHATSAPP</b>", "Блок WhatsApp недоступен, проверьте контейнер wa-collector"]
+    markets = [("uae", "🇦🇪 <b>ОАЭ</b>")]
+    if who == "nikolay":
+        markets = [("uae", "🇦🇪 <b>ОАЭ</b>"), ("us", "🇺🇸 <b>США</b>")]
+    elif who == "ivan":
+        markets = [("us", "🇺🇸 <b>США</b>"), ("uae", "🇦🇪 <b>ОАЭ</b>")]
+    shown = [c for c in chats if ("us" if c.us else "uae") in {k for k, _ in markets}]
+    red = sum(1 for c in shown if c.color == RED)
+    yellow = len(shown) - red
+    out = [f"💬 <b>ЧАТЫ WHATSAPP — проблемных чатов: {len(shown)}</b> ({RED} {red}, {YELLOW} {yellow})"]
+    for key, label in markets:
+        part = [c for c in shown if ("us" if c.us else "uae") == key]
+        part.sort(key=lambda c: 0 if c.color == RED else 1)
+        if len(markets) > 1:
+            out += ["", label]
+        if not part:
+            out.append("Проблемных чатов не найдено")
+            continue
+        for c in part:
+            out += ["", render_report(c.raw)]
+    return out

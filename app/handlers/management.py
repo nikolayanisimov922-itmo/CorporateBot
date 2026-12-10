@@ -680,6 +680,7 @@ async def sheets_check(message: Message, config: Config, sheets: SheetsClient | 
         ("⬛ Черный ящик", config.sheet_ids.get("GOOGLE_SHEET_BLACKBOX"), True),
         ("📤 План/факт расходов", config.expenses_sheet_id, True),
         ("📈 Мастер-таблица проектов", config.mgmt_projects_sheet_id, False),
+        ("🇺🇸 Мастер-таблица США", config.mgmt_projects_usa_sheet_id, False),
         ("📈 План-факт", config.mgmt_plan_sheet_id, False),
         ("📈 Найм", config.mgmt_hiring_sheet_id, False),
         ("💵 Финансы (зеркало ДДС)", config.mgmt_finance_sheet_id, False),

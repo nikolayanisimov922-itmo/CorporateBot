@@ -247,6 +247,43 @@ class ClaudeAnswerer:
         )
         return "".join(b.text for b in resp.content if b.type == "text").strip()
 
+    async def summarize_status_update(self, text: str, model: str | None = None) -> str:
+        """Дайджест: отчёт из «Обзора» Asana → 1–2 строки. Строго без домыслов."""
+        system = (
+            "Сократи отчёт по проекту дизайн-студии до 1–2 строк для руководителя.\n"
+            "Сохрани суть, факты, даты и пункт «Дальнейшие действия», если он есть "
+            "(в конце: «Дальше: …»).\n"
+            "Ничего не добавляй от себя. Пиши по-русски, без вступлений и без markdown."
+        )
+        resp = await self._create(
+            model=model, max_tokens=400, system=system,
+            messages=[{"role": "user", "content": text[:6000]}],
+        )
+        out = "".join(b.text for b in resp.content if b.type == "text").strip()
+        return " ".join(out.split())
+
+    async def digest_observations(self, digest_text: str, model: str | None = None) -> str:
+        """Дайджест: 2–3 строки наблюдений по уже собранным блокам."""
+        system = (
+            "Ты помощник руководителя дизайн-студии. Ниже — утренний дайджест: проблемные "
+            "чаты WhatsApp с клиентами, события Asana по проектам, деньги по мастер-таблицам.\n"
+            "Напиши 2–3 строки наблюдений. Каждая строка — один проект или одна тенденция, "
+            "начинается с номера проекта, если речь о проекте.\n"
+            "Связывай источники: например, проблемный чат + проект не ведётся в Asana + "
+            "падение оценки клиента по одному номеру.\n"
+            "Можно отметить и хорошее, если оно заметно.\n"
+            "Формулируй как наблюдение или вопрос («стоит обратить внимание», «возможно, есть "
+            "смысл уточнить»), не как поручение. Не принимай решений, не назначай людей, "
+            "ничего не выдумывай сверх данных.\n"
+            "Если ничего заметного нет — напиши одну строку: «Особых сигналов нет».\n"
+            "По-русски, без вступлений. Каждую строку начинай с «• ». Без markdown."
+        )
+        resp = await self._create(
+            model=model, max_tokens=600, system=system,
+            messages=[{"role": "user", "content": digest_text[:30000]}],
+        )
+        return "".join(b.text for b in resp.content if b.type == "text").strip()
+
     async def structure_problem(self, description: str) -> str:
         """«Чёрный ящик»: приводит рассказ о проблеме в вид «что произошло / выводы».
 

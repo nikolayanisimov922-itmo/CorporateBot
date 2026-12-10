@@ -7,6 +7,7 @@ from app.handlers import (
     billing,
     blackbox,
     broadcast,
+    digest,
     expenses,
     knowledge,
     management,
@@ -34,5 +35,6 @@ def setup_routers() -> Router:
     router.include_router(reimburse.router)
     router.include_router(meetings.router)
     router.include_router(wa_monitor.router)
+    router.include_router(digest.router)
     router.include_router(menu.router)
     return router

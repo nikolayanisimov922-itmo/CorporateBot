@@ -90,6 +90,12 @@ class Config:
     # «📊 Анализ чатов WhatsApp»: адрес сервиса wa-collector и кому доступно (+ админ).
     wa_monitor_url: str = "http://127.0.0.1:8001"
     wa_monitor_ids: list = field(default_factory=list)
+    # Утренний дайджест руководителей (app/digest.py).
+    asana_token: str = ""  # личный токен Asana (только чтение) — ASANA_TOKEN в .env
+    asana_workspace: str = "1208101192601755"
+    digest_model: str = "claude-sonnet-5-5"
+    digest_start: object = None  # дата первой рассылки (раньше — только /digest_test)
+    mgmt_projects_usa_sheet_id: str = ""  # «USA_Мастер-таблица_2026»
     # Таблица отпусков (HR) — для «🌴 Мой отпуск». Боту — доступ «Читатель».
     vacation_sheet_id: str = ""
     # Модель для «💬 Спросить»; пусто — та же, что у всего бота.
@@ -131,6 +137,21 @@ FINANCE_DEFAULT_SHEET = "1DZgGpfD2fBMyS1xDvPv5pfkx4Wa6Fj1oYeK6iEj4djY"
 # «📊 Анализ чатов WhatsApp» — если WA_MONITOR_ALLOWED_IDS не задан: Александр, Иван,
 # Татьяна, Илья, Полина, Ева (админ Николай видит раздел всегда).
 WA_MONITOR_DEFAULT_IDS = "578077332,388030123,678564142,1407517553,465909302,237635470"
+# Утренний дайджест: первая настоящая рассылка (до неё — только /digest_test).
+DIGEST_DEFAULT_START = "2026-12-11"
+# «USA_Мастер-таблица_2026» — бот добавлен читателем.
+USA_MASTER_DEFAULT_SHEET = "1egVWy5gZWYDDd6JpJY0NYMNkxcuBOuTMPESrvwS5N_E"
+
+
+def _date(value: str):
+    import datetime as _dt
+
+    try:
+        return _dt.date.fromisoformat(value.strip())
+    except ValueError:
+        return _dt.date(2026, 12, 11)
+
+
 MEETINGS_DEFAULT_SHEET = "1CauJd55i_JvINzQayn2GicrSdASpZ9C6db8_0eYTEI0"
 
 
@@ -195,6 +216,11 @@ def load_config() -> Config:
         mgmt_finance_sheet_id=_get("MGMT_FINANCE_SHEET_ID") or FINANCE_DEFAULT_SHEET,
         meetings_sheet_id=_get("MEETINGS_SHEET_ID") or MEETINGS_DEFAULT_SHEET,
         wa_monitor_url=_get("WA_MONITOR_URL") or "http://127.0.0.1:8001",
+        asana_token=_get("ASANA_TOKEN"),
+        asana_workspace=_get("ASANA_WORKSPACE") or "1208101192601755",
+        digest_model=_get("DIGEST_MODEL") or "claude-sonnet-5-5",
+        digest_start=_date(_get("DIGEST_START_DATE") or DIGEST_DEFAULT_START),
+        mgmt_projects_usa_sheet_id=_get("MGMT_PROJECTS_USA_SHEET_ID") or USA_MASTER_DEFAULT_SHEET,
         wa_monitor_ids=_ids(_get("WA_MONITOR_ALLOWED_IDS") or WA_MONITOR_DEFAULT_IDS),
         mgmt_model=_get("MGMT_MODEL"),
         vacation_sheet_id=_get("VACATION_SHEET_ID"),

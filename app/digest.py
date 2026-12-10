@@ -49,6 +49,7 @@ RECIPIENTS = [
     Recipient("ivan", "Иван", 388030123, "America/New_York", 11, 0, us_first=True),
 ]
 BY_KEY = {r.key: r for r in RECIPIENTS}
+BY_ID = {r.user_id: r for r in RECIPIENTS}
 NAMES_DAT = {"alexander": "Александра", "nikolay": "Николая", "ivan": "Ивана"}
 
 
@@ -101,6 +102,80 @@ class Built:
     messages: list[str]
     asana_snap: dict | None
     master_snap: dict | None
+    context: str = ""  # полные данные для чата «💬 Задать вопрос по дайджесту»
+
+
+# --- контекст для вопросов руководителя ---------------------------------------------------
+
+CTX_DIR = pathlib.Path("data") / "digest_ctx"
+
+
+def save_context(chat_id: int, key: str, text: str) -> None:
+    """Контекст — отдельно для каждого чата и получателя (у админа бывают тесты за троих)."""
+    try:
+        CTX_DIR.mkdir(parents=True, exist_ok=True)
+        (CTX_DIR / f"{chat_id}_{key}.txt").write_text(text, encoding="utf-8")
+    except OSError:
+        logging.exception("Дайджест: не удалось сохранить контекст")
+
+
+def load_context(chat_id: int, key: str) -> str | None:
+    f = CTX_DIR / f"{chat_id}_{key}.txt"
+    try:
+        return f.read_text(encoding="utf-8") if f.exists() else None
+    except OSError:
+        return None
+
+
+def _asana_context(asana, today: dt.date) -> str:
+    from app.digest_asana import STATUS_RU, WILL_RE
+    from app.digest_common import first_name, project_type
+
+    lines = []
+    for p in sorted(asana.projects, key=lambda p: p.number):
+        last = asana.last_action.get(p.gid, "")[:10] or "больше 3 недель назад"
+        blocks = [f"{b}: {'завершён' if ts and all(x.completed for x in ts) else 'в работе'}" for b, ts in p.blocks()]
+        open_tasks = [t for t in p.tasks if not t.completed]
+        overdue = [t for t in open_tasks if t.due_on and t.due_on < today.isoformat()]
+        soon = sorted((t for t in open_tasks if t.due_on), key=lambda t: t.due_on)[:5]
+        will = [t.name for t in p.tasks if WILL_RE.search(t.name)]
+        lines.append(
+            f"### {p.name}\n"
+            f"тип: {project_type(p.number)}; статус: {STATUS_RU.get(p.status, 'нет отчёта')}; "
+            f"ответственный: {p.owner or 'нет'}; команда: {', '.join(first_name(m) for m in p.members) or '—'}; "
+            f"плановая дата: {p.plan_date or 'нет'}; создан: {p.created_at.date() if p.created_at else '—'}; "
+            f"последнее действие людей: {last}\n"
+            + (f"блоки: {'; '.join(blocks)}\n" if blocks else "")
+            + (f"отметки: {'; '.join(t + (' (закрыта)' if any(x.completed for x in p.tasks if x.name == t) else '') for t in will)}\n" if will else "")
+            + f"задач: всего {len(p.tasks)}, открыто {len(open_tasks)}, просрочено {len(overdue)}"
+            + (f"; ближайшие: {'; '.join(f'{t.name} ({t.due_on})' for t in soon)}" if soon else "")
+            + (f"\nпоследний отчёт ({p.status_at.date() if p.status_at else '—'}): {p.status_text.strip()[:800]}" if p.status_text.strip() else "")
+            + "".join(f"\nотчёт {u.created_at.date()} ({u.author}): {u.text.strip()[:500]}" for u in p.updates[-3:]
+                      if u.gid != p.status_gid)
+        )
+    if asana.archived:
+        lines.append("### Архивные клиентские проекты\n" + ", ".join(sorted(asana.archived.values())))
+    return "\n\n".join(lines)
+
+
+def _master_context(markets: dict) -> str:
+    from app.digest_master import MARKETS, _money
+
+    out = []
+    for key, m in markets.items():
+        flag, label, cur = MARKETS[key]
+        if m is None:
+            out.append(f"{label}: таблица недоступна")
+            continue
+        rows = [f"{label} ({'UAE' if key == 'uae' else 'USA'}): дизайн — получено {_money(m.received, cur)}, "
+                f"осталось получить {_money(m.remaining, cur)}"]
+        nums = sorted(set(m.names) | set(m.sat))
+        for n in nums:
+            st = "; ".join(f"{d}: {v[n]}" for d, v in m.statuses.items() if v.get(n))
+            rows.append(f"- {m.names.get(n) or n} | тип: {m.types.get(n) or '—'} | {st or 'статусов нет'} | "
+                        f"оценка клиента: {m.sat.get(n) or '—'}")
+        out.append("\n".join(rows))
+    return "\n\n".join(out)
 
 
 def window_start(r: Recipient, rec: dict, now: dt.datetime) -> dt.datetime:
@@ -132,10 +207,12 @@ async def build(
 
     # 💬 WhatsApp: один вызов на каждое окно (у Александра и Николая обычно одно).
     wa: dict[int, list | None] = {}
+    wa_raw: dict[int, str] = {}
     for h in sorted({wa_hours(s, now) for s in starts.values()}):
         try:
             data = await analyze(config.wa_monitor_url, h)
-            wa[h] = digest_whatsapp.parse(data.get("report") or "")
+            wa_raw[h] = data.get("report") or ""
+            wa[h] = digest_whatsapp.parse(wa_raw[h])
         except WaMonitorError as err:
             logging.error("Дайджест: WhatsApp недоступен: %s", err)
             wa[h] = None
@@ -219,7 +296,16 @@ async def build(
             except Exception:  # noqa: BLE001
                 logging.exception("Дайджест: Claude не написал наблюдения")
 
-        out.append(Built(r, pack(blocks), asana_snap, master_snap))
+        h = wa_hours(starts[r.key], now)
+        context = "\n\n".join([
+            f"Сегодня {local:%d.%m.%Y %H:%M} ({r.tz}). Получатель: {r.name}. Все суммы ОАЭ — AED, США — USD.",
+            "== ДАЙДЖЕСТ, КОТОРЫЙ ПОЛУЧИЛ РУКОВОДИТЕЛЬ ==\n" + html.unescape(re.sub(r"<[^>]+>", "", "\n\n".join(blocks))),
+            f"== WHATSAPP: ПОЛНЫЙ ОТЧЁТ СЕРВИСА ЗА {h} Ч (все рынки, только проблемные чаты) ==\n"
+            + (wa_raw.get(h) or "недоступен"),
+            "== ASANA: ВСЕ КЛИЕНТСКИЕ ПРОЕКТЫ ==\n" + (_asana_context(asana, local.date()) if asana else "недоступна"),
+            "== МАСТЕР-ТАБЛИЦЫ ==\n" + _master_context(markets),
+        ])
+        out.append(Built(r, pack(blocks), asana_snap, master_snap, context))
     store.save()  # кэш сокращённых отчётов и состояние Asana
     return out
 

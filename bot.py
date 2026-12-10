@@ -156,6 +156,9 @@ async def main() -> None:
 
     keyboards.set_mgmt_ids(config.mgmt_ids)
     keyboards.set_wa_ids(config.wa_monitor_ids)
+    from app.digest import RECIPIENTS as DIGEST_RECIPIENTS
+
+    keyboards.set_digest_ids(r.user_id for r in DIGEST_RECIPIENTS)
     expense_store = ExpenseStore()
     logging.info("Реестр пользователей: %d чел.", users.count())
 

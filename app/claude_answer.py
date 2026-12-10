@@ -284,6 +284,34 @@ class ClaudeAnswerer:
         )
         return "".join(b.text for b in resp.content if b.type == "text").strip()
 
+    async def answer_digest_question(
+        self, context: str, history: list[dict], question: str, model: str | None = None
+    ) -> str:
+        """Чат «💬 Задать вопрос по дайджесту»: ответ строго по данным дайджеста.
+
+        Контекст (WhatsApp, Asana, мастер-таблицы) помечен для кэширования — повторные
+        вопросы в течение нескольких минут обходятся дешевле.
+        """
+        system = [
+            {"type": "text", "text": (
+                "Ты помощник руководителя дизайн-студии IO Design (Дубай и США). Отвечаешь на "
+                "уточняющие вопросы по утреннему дайджесту СТРОГО по данным ниже: чаты WhatsApp "
+                "с клиентами, проекты в Asana, мастер-таблицы ОАЭ и США.\n"
+                "Правила:\n"
+                "- Только факты из данных. Ничего не выдумывай. Если ответа в данных нет — так и "
+                "скажи и подскажи, где это можно посмотреть (Asana, WhatsApp-чат, мастер-таблица).\n"
+                "- Называй проекты номером и коротким адресом (например, «364-02 Valencia 2»).\n"
+                "- Отвечай кратко и по делу, по-русски; списки — строками с «•».\n"
+                "- Не давай поручений и не принимай решений за руководителя — можно предложить, "
+                "что стоит уточнить.\n"
+                "- Без markdown-заголовков (#); жирный — **так**, если нужно выделить."
+            )},
+            {"type": "text", "text": "ДАННЫЕ:\n\n" + context, "cache_control": {"type": "ephemeral"}},
+        ]
+        messages = list(history[-12:]) + [{"role": "user", "content": question}]
+        resp = await self._create(model=model, max_tokens=1500, system=system, messages=messages)
+        return "".join(b.text for b in resp.content if b.type == "text").strip()
+
     async def structure_problem(self, description: str) -> str:
         """«Чёрный ящик»: приводит рассказ о проблеме в вид «что произошло / выводы».
 

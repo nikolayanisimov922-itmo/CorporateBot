@@ -25,6 +25,8 @@ BTN_REFRESH = "🔄 Обновить базу / Refresh"
 BTN_BALANCE = "💰 Баланс / Balance"
 BTN_MGMT = "📈 Управление / Management"
 BTN_WA = "📊 Анализ чатов WhatsApp"
+BTN_DIGEST = "☀️ Отчёт по проектам"
+BTN_DIGEST_EXIT = "⬅️ Закончить вопросы / Exit"
 BTN_HELP = "ℹ️ Помощь / Help"
 BTN_LANG = "🌐 English / Русский"
 BTN_EXIT = "⬅️ Выйти в меню / Back to menu"
@@ -34,7 +36,7 @@ BTN_CANCEL = "❌ Отмена / Cancel"
 MAIN_BUTTONS = {
     BTN_KNOWLEDGE, BTN_SEND_DATA, BTN_AGREEMENTS, BTN_BLACKBOX, BTN_ABSENCE, BTN_ABSENCE_OLD,
     BTN_ABS_REPORT, BTN_ABS_VACATION, BTN_MENU, BTN_BROADCAST,
-    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_WA, BTN_HELP, BTN_LANG, BTN_CANCEL,
+    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_WA, BTN_DIGEST, BTN_HELP, BTN_LANG, BTN_CANCEL,
 }
 
 # callback_data для подтверждения рассылки
@@ -50,6 +52,7 @@ current_user_id: contextvars.ContextVar[int | None] = contextvars.ContextVar(
 )
 _mgmt_ids: set[int] = set()
 _wa_ids: set[int] = set()
+_digest_ids: set[int] = set()
 
 
 def set_mgmt_ids(ids) -> None:
@@ -62,6 +65,21 @@ def set_wa_ids(ids) -> None:
     """Вызывается при старте бота: кому видна кнопка «📊 Анализ чатов WhatsApp»."""
     _wa_ids.clear()
     _wa_ids.update(int(i) for i in ids)
+
+
+def set_digest_ids(ids) -> None:
+    """Кому видна кнопка «☀️ Отчёт по проектам» (получатели дайджеста; админ — всегда)."""
+    _digest_ids.clear()
+    _digest_ids.update(int(i) for i in ids)
+
+
+def digest_chat_menu() -> ReplyKeyboardMarkup:
+    """Режим вопросов по дайджесту: только кнопка выхода."""
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=BTN_DIGEST_EXIT)]],
+        resize_keyboard=True,
+        input_field_placeholder="Вопрос по проектам, чатам, таблицам…",
+    )
 
 
 def main_menu(is_admin: bool = False) -> ReplyKeyboardMarkup:
@@ -81,6 +99,8 @@ def main_menu(is_admin: bool = False) -> ReplyKeyboardMarkup:
         rows.append([KeyboardButton(text=BTN_MGMT)])
     if is_admin or current_user_id.get() in _wa_ids:
         rows.append([KeyboardButton(text=BTN_WA)])
+    if is_admin or current_user_id.get() in _digest_ids:
+        rows.append([KeyboardButton(text=BTN_DIGEST)])
     if is_admin:
         rows.append([KeyboardButton(text=BTN_BROADCAST)])
         rows.append([KeyboardButton(text=BTN_REFRESH)])

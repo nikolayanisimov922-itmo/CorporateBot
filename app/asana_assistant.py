@@ -33,6 +33,7 @@ class Person:
     tg_id: int | None
     asana_gid: str | None = None
     asana_name: str = ""  # как ищем в Asana, если gid неизвестен
+    email: str = ""  # почта в профиле Asana — самый надёжный способ найти человека
 
     @property
     def gen(self) -> str:
@@ -95,6 +96,10 @@ async def users(api: AsanaClient, ws: str) -> list[dict]:
 async def resolve_person(api: AsanaClient, ws: str, p: Person) -> dict | None:
     """Пользователь Asana сотрудника: {gid, name} или None."""
     us = await users(api, ws)
+    if p.email:
+        hit = next((u for u in us if (u.get("email") or "").casefold() == p.email.casefold()), None)
+        if hit:
+            return hit
     if p.asana_gid:
         # Номер из ссылки на профиль может не совпадать с номером пользователя в API —
         # тогда ищем по имени.

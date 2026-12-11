@@ -261,13 +261,15 @@ async def asana_check(message: Message, command: CommandObject, config) -> None:
                 u = await resolve_person(api, config.asana_workspace, p)
                 if not u:
                     similar = [x.get("name") for x in us if p.asana_name.split()[0].casefold() in (x.get("name") or "").casefold()]
-                    lines.append(f"❌ {p.name}: не найден (ищу «{html.escape(p.asana_name)}»)"
+                    lines.append(f"❌ {p.name}: не найден (ищу «{html.escape(p.asana_name)}»"
+                                 + (f", почта {html.escape(p.email)}" if p.email else "") + ")"
                                  + (f"; похожие: {html.escape(', '.join(similar[:5]))}" if similar else ""))
                     continue
                 s = Session(p, u, config.asana_workspace, config.asana_token, now_dubai().date())
                 mine = await s.scope(api)
                 gid_note = "" if not p.asana_gid or p.asana_gid == u["gid"] else " (номер из ссылки не совпал — нашёл по имени)"
-                lines.append(f"✅ {p.name} → {html.escape(u.get('name') or '')}: проектов {len(mine)}{gid_note}")
+                lines.append(f"✅ {p.name} → {html.escape(u.get('name') or '')} ({html.escape(u.get('email') or 'почта скрыта')}): "
+                             f"проектов {len(mine)}{gid_note}")
     except Exception as err:  # noqa: BLE001
         logging.exception("asana_check")
         await message.answer("❌ " + html.escape(f"{type(err).__name__}: {err}"[:400]))

@@ -60,7 +60,10 @@ def sort_key(number: str, us_first: bool = False, name: str = "") -> tuple:
 
 
 def first_name(full: str | None) -> str:
+    """«Polina Ivanova» → «Polina»; «zhdanova.p@ivanogienko.work» → «Zhdanova»."""
     full = (full or "").strip()
+    if "@" in full:
+        full = full.split("@")[0].split(".")[0].capitalize()
     return full.split()[0] if full else ""
 
 

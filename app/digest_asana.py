@@ -385,11 +385,13 @@ async def render(
           for d, items in sorted(deadlines.items(), reverse=True) if items]
     if dl:
         sections.append(("⏰ <b>ПОДХОДИТ СРОК</b>", dl))
-    if not_maintained:
-        sections.append(("⚠️ <b>ПРОЕКТЫ НЕ ВЕДУТСЯ</b> (больше 3 рабочих дней без действий)",
-                         [", ".join(x for _, x in not_maintained)]))
-    if nikolay and (quiet or problems):
+    # «Не ведутся», «без изменений», «проблемы» — только Николаю (пока команда приучается
+    # вести Asana, список большой и отвлекает Александра и Ивана).
+    if nikolay and (not_maintained or quiet or problems):
         sections.append(("— только для Николая —", []))
+        if not_maintained:
+            sections.append(("⚠️ <b>ПРОЕКТЫ НЕ ВЕДУТСЯ</b> (больше 3 рабочих дней без действий)",
+                             [", ".join(x for _, x in not_maintained)]))
         if quiet:
             sections.append(("⚪ <b>БЕЗ ИЗМЕНЕНИЙ ЗА СУТКИ</b>", [", ".join(quiet)]))
         if problems:

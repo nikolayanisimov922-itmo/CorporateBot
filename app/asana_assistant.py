@@ -61,7 +61,7 @@ BY_TG = {p.tg_id: p for p in PEOPLE if p.tg_id}
 # Руководители видят все кнопки и могут работать за любого (плюс админ бота).
 MANAGERS = {388030123, 578077332}
 
-PROJECT_FIELDS = ("name,members.gid,owner.name,due_on,created_at,"
+PROJECT_FIELDS = ("name,members.gid,members.name,owner.name,due_on,created_at,"
                   "current_status_update.status_type,current_status_update.created_at")
 TASK_FIELDS = ("name,completed,completed_at,due_on,modified_at,created_at,assignee.name,assignee.gid,"
                "memberships.section.name,memberships.project.gid")
@@ -96,10 +96,31 @@ async def resolve_person(api: AsanaClient, ws: str, p: Person) -> dict | None:
     """Пользователь Asana сотрудника: {gid, name} или None."""
     us = await users(api, ws)
     if p.asana_gid:
-        return next((u for u in us if u["gid"] == p.asana_gid), {"gid": p.asana_gid, "name": p.asana_name})
+        # Номер из ссылки на профиль может не совпадать с номером пользователя в API —
+        # тогда ищем по имени.
+        hit = next((u for u in us if u["gid"] == p.asana_gid), None)
+        if hit:
+            return hit
     words = p.asana_name.casefold().split()
     hits = [u for u in us if all(w in (u.get("name") or "").casefold() for w in words)]
     return hits[0] if len(hits) == 1 else None
+
+
+async def project_members(api: AsanaClient, p: dict) -> list[dict]:
+    """Участники проекта: из поля members, а если его нет — через /memberships."""
+    if p.get("members"):
+        return p["members"]
+    cached = _cached(f"members:{p['gid']}", 600)
+    if cached is not None:
+        return cached
+    ms = await api.get_all("/memberships", {"parent": p["gid"], "opt_fields": "member.gid,member.name"})
+    return _put(f"members:{p['gid']}", [m.get("member") or {} for m in ms])
+
+
+def is_member(members: list[dict], user: dict) -> bool:
+    name = (user.get("name") or "").casefold()
+    return any(m.get("gid") == user.get("gid") or (name and (m.get("name") or "").casefold() == name)
+               for m in members)
 
 
 async def all_projects(api: AsanaClient, ws: str) -> list[dict]:
@@ -132,8 +153,9 @@ class Session:
 
     # ---- проекты сотрудника ----
     async def scope(self, api: AsanaClient) -> list[dict]:
-        return [p for p in await all_projects(api, self.ws)
-                if any(m.get("gid") == self.user["gid"] for m in p.get("members") or [])]
+        projs = await all_projects(api, self.ws)
+        members = await asyncio.gather(*[project_members(api, p) for p in projs])
+        return [p for p, ms in zip(projs, members) if is_member(ms, self.user)]
 
     async def find_project(self, api: AsanaClient, ref: str) -> dict:
         ref = str(ref or "").strip()

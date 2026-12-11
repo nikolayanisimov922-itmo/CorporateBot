@@ -12,12 +12,16 @@ import logging
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app import keyboards as kb
-from app.asana_assistant import BY_KEY, BY_TG, MANAGERS, PEOPLE, TOOLS, Person, Session, resolve_person
+from app.asana_assistant import (
+    BY_KEY, BY_TG, MANAGERS, PEOPLE, TOOLS, Person, Session, all_projects, drop_cache, project_members,
+    resolve_person, users,
+)
 from app.asana_client import AsanaClient
 from app.claude_answer import describe_error, render_markdown
 from app.expenses import now_dubai
@@ -231,3 +235,41 @@ async def confirm(callback: CallbackQuery, state: FSMContext, config) -> None:
     await state.update_data(history=history[-16:])
     await callback.message.answer("\n".join(html.escape(r) for r in results))
     logging.info("Asana-помощник: %s (%s) — %s", s.person.key, uid, results)
+
+
+@router.message(Command("asana_check"))
+async def asana_check(message: Message, command: CommandObject, config) -> None:
+    """Админ: /asana_check — кого бот нашёл в Asana и сколько у каждого проектов."""
+    if not config.is_admin(message.from_user.id):
+        return
+    if not config.asana_token:
+        await message.answer("Нет ASANA_TOKEN в .env.")
+        return
+    await message.answer("🔎 Проверяю Asana…")
+    drop_cache()
+    want = (command.args or "").strip().casefold()
+    try:
+        async with AsanaClient(config.asana_token) as api:
+            us = await users(api, config.asana_workspace)
+            projs = await all_projects(api, config.asana_workspace)
+            with_members = sum(1 for p in projs if p.get("members"))
+            lines = [f"🔎 <b>Asana</b>: пользователей {len(us)}, активных проектов {len(projs)}, "
+                     f"с участниками в ответе API: {with_members}", ""]
+            for p in PEOPLE:
+                if want and want not in p.name.casefold() and want not in p.key:
+                    continue
+                u = await resolve_person(api, config.asana_workspace, p)
+                if not u:
+                    similar = [x.get("name") for x in us if p.asana_name.split()[0].casefold() in (x.get("name") or "").casefold()]
+                    lines.append(f"❌ {p.name}: не найден (ищу «{html.escape(p.asana_name)}»)"
+                                 + (f"; похожие: {html.escape(', '.join(similar[:5]))}" if similar else ""))
+                    continue
+                s = Session(p, u, config.asana_workspace, config.asana_token, now_dubai().date())
+                mine = await s.scope(api)
+                gid_note = "" if not p.asana_gid or p.asana_gid == u["gid"] else " (номер из ссылки не совпал — нашёл по имени)"
+                lines.append(f"✅ {p.name} → {html.escape(u.get('name') or '')}: проектов {len(mine)}{gid_note}")
+    except Exception as err:  # noqa: BLE001
+        logging.exception("asana_check")
+        await message.answer("❌ " + html.escape(f"{type(err).__name__}: {err}"[:400]))
+        return
+    await _reply(message, "\n".join(lines))

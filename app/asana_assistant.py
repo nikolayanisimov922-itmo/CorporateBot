@@ -23,6 +23,17 @@ from app.digest_common import project_number
 
 STATUS = {"on_track": "В графике", "at_risk": "Под угрозой", "off_track": "Отстаёт",
           "on_hold": "Приостановлен", "complete": "Завершён"}
+STATUS_EN = {"on_track": "On track", "at_risk": "At risk", "off_track": "Off track",
+             "on_hold": "On hold", "complete": "Complete"}
+
+
+def detect_lang(text: str) -> str:
+    """«en», если в тексте латиницы больше, чем кириллицы."""
+    cyr = len(re.findall(r"[а-яёА-ЯЁ]", text or ""))
+    lat = len(re.findall(r"[a-zA-Z]", text or ""))
+    return "en" if lat > cyr else "ru"
+
+
 WEEKDAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 
 
@@ -36,6 +47,15 @@ class Person:
     email: str = ""  # почта в профиле Asana — самый надёжный способ найти человека
 
     @property
+    def name_en(self) -> str:
+        return NAMES_EN.get(self.key, self.name)
+
+    @property
+    def label(self) -> str:
+        """Кнопка: «Владимир / Vladimir» (для May — просто May)."""
+        return self.name if self.name == self.name_en else f"{self.name} / {self.name_en}"
+
+    @property
     def gen(self) -> str:
         """Имя в родительном падеже: «по запросу Владимира», «проекты Полины»."""
         return NAMES_GEN.get(self.key, self.name)
@@ -43,7 +63,7 @@ class Person:
 
 PEOPLE = [
     Person("ansiya", "Ансия", 8994305053, asana_name="Ansiya", email="yerimbetova.a@ivanogienko.work"),
-    Person("alena", "Алена", 778023971, "1208244167441892", "Alena Lykova", email="ykova.a@ivanogienko.work"),
+    Person("alena", "Алена", 778023971, "1208244167441892", "Alena Lykova", email="lykova.a@ivanogienko.work"),
     Person("alina", "Алина", 424600546, asana_name="Alina Mariasova", email="mariasova.a@ivanogienko.work"),
     Person("ayana", "Аяна", 955091319, asana_name="Ayana Mukanova", email="mukanova.a@ivanogienko.work"),
     Person("eva", "Ева", 237635470, asana_name="Eva Muhitdinova", email="muhitdinova.e@ivanogienko.work"),
@@ -56,6 +76,7 @@ PEOPLE = [
     Person("tatiana", "Татьяна", 678564142, "1213526104882513", "Tatiana Bachynska", email="bachynska.t@ivanogienko.work"),
     Person("vladimir", "Владимир", 744858245, "1213804681118398", "Vladimir Belkanov", email="belkanov.v@ivanogienko.work"),
 ]
+NAMES_EN = {'ansiya': 'Ansiya', 'alena': 'Alena', 'alina': 'Alina', 'ayana': 'Ayana', 'eva': 'Eva', 'ilya': 'Ilya', 'may': 'May', 'meerim': 'Meerim', 'mohammed': 'Mohammed', 'omar': 'Omar', 'polina': 'Polina', 'tatiana': 'Tatiana', 'vladimir': 'Vladimir'}
 NAMES_GEN = {'ansiya': 'Ансии', 'alena': 'Алены', 'alina': 'Алины', 'ayana': 'Аяны', 'eva': 'Евы', 'ilya': 'Ильи', 'may': 'May', 'meerim': 'Меерим', 'mohammed': 'Мохамеда', 'omar': 'Омара', 'polina': 'Полины', 'tatiana': 'Татьяны', 'vladimir': 'Владимира'}
 BY_KEY = {p.key: p for p in PEOPLE}
 BY_TG = {p.tg_id: p for p in PEOPLE if p.tg_id}
@@ -155,6 +176,10 @@ class Session:
     token: str
     today: dt.date
     pending: list[Pending] = field(default_factory=list)
+    lang: str = "ru"  # язык последнего сообщения сотрудника — им же пишем действия и подписи
+
+    def L(self, ru: str, en: str) -> str:
+        return en if self.lang == "en" else ru
 
     # ---- проекты сотрудника ----
     async def scope(self, api: AsanaClient) -> list[dict]:
@@ -172,7 +197,8 @@ class Session:
         if not hits:
             hits = [p for p in mine if ref.casefold() in p["name"].casefold()]
         if not hits:
-            raise ValueError(f"Проект «{ref}» не найден среди проектов {self.person.gen}. "
+            raise ValueError(f"Project «{ref}» is not among {self.person.name_en}'s projects (only projects where they are a member). / "
+                             f"Проект «{ref}» не найден среди проектов {self.person.gen}. "
                              "Работать можно только с проектами, где сотрудник — участник.")
         if len(hits) > 1:
             exact = [p for p in hits if (project_number(p["name"]) or "").upper() == ref.upper()]
@@ -278,18 +304,21 @@ class Session:
         t = await self.check_task(api, task_id)
         if t.get("completed"):
             return {"info": f"Задача «{t['name']}» уже отмечена выполненной."}
-        return self._propose("complete", {"task": task_id}, f"Отметить выполненной: «{t['name']}» ({t['_project']})")
+        return self._propose("complete", {"task": task_id}, self.L(f"Отметить выполненной: «{t['name']}» ({t['_project']})",
+                                                                     f"Mark complete: «{t['name']}» ({t['_project']})"))
 
     async def t_set_due_date(self, api, task_id: str, due_on: str) -> dict:
         dt.date.fromisoformat(due_on)
         t = await self.check_task(api, task_id)
         return self._propose("due", {"task": task_id, "due_on": due_on},
-                             f"Срок задачи «{t['name']}» ({t['_project']}): {t.get('due_on') or 'нет'} → {due_on}")
+                             self.L(f"Срок задачи «{t['name']}» ({t['_project']}): {t.get('due_on') or 'нет'} → {due_on}",
+                                    f"Due date of «{t['name']}» ({t['_project']}): {t.get('due_on') or 'none'} → {due_on}"))
 
     async def t_add_comment(self, api, task_id: str, text: str) -> dict:
         t = await self.check_task(api, task_id)
         return self._propose("comment", {"task": task_id, "text": text},
-                             f"Комментарий к «{t['name']}» ({t['_project']}): {text}")
+                             self.L(f"Комментарий к «{t['name']}» ({t['_project']}): {text}",
+                                    f"Comment on «{t['name']}» ({t['_project']}): {text}"))
 
     async def t_create_task(self, api, project: str, name: str, assignee_id: str | None = None,
                             due_on: str | None = None, section: str | None = None, notes: str | None = None) -> dict:
@@ -307,8 +336,10 @@ class Session:
             sec_gid = next((s["gid"] for s in secs if section.casefold() in (s.get("name") or "").casefold()), None)
             if sec_gid is None:
                 raise ValueError(f"Раздел «{section}» не найден. Есть: " + "; ".join(s.get("name", "") for s in secs))
-        desc = (f"Создать задачу «{name}» в {p['name']}" + (f", раздел «{section}»" if section else "")
-                + (f", исполнитель {who['name']}" if who else "") + (f", срок {due_on}" if due_on else ""))
+        desc = (self.L(f"Создать задачу «{name}» в {p['name']}", f"Create task «{name}» in {p['name']}")
+                + (self.L(f", раздел «{section}»", f", section «{section}»") if section else "")
+                + (self.L(f", исполнитель {who['name']}", f", assignee {who['name']}") if who else "")
+                + (self.L(f", срок {due_on}", f", due {due_on}") if due_on else ""))
         return self._propose("create", {"project": p["gid"], "name": name, "assignee": assignee_id,
                                         "due_on": due_on, "section": sec_gid, "notes": notes or ""}, desc)
 
@@ -322,7 +353,12 @@ class Session:
         if missing:
             return {"error": "Отчёт не по формату — не хватает: " + ", ".join(missing)
                     + ". Спросите сотрудника, отчёт пока не готовим."}
-        title = title.strip() or f"Отчёт {self.today:%d.%m.%Y}"
+        title = title.strip() or self.L(f"Отчёт {self.today:%d.%m.%Y}", f"Status update {self.today:%d.%m.%Y}")
+        if self.lang == "en":
+            text = (f"Summary: {summary.strip()}\n\nWhat we've accomplished:\n{done.strip()}\n\n"
+                    f"Blockers / risks:\n{blockers.strip()}\n\nNext steps:\n{next_steps.strip()}")
+            return self._propose("report", {"project": p["gid"], "status": status, "title": title, "text": text},
+                                 f"Status update in {p['name']} — {STATUS_EN[status]}, «{title}»:\n{text}")
         text = (f"Кратко: {summary.strip()}\n\nЧто сделано:\n{done.strip()}\n\n"
                 f"Что мешает / риски:\n{blockers.strip()}\n\nДальнейшие действия:\n{next_steps.strip()}")
         return self._propose("report", {"project": p["gid"], "status": status, "title": title, "text": text},
@@ -330,7 +366,10 @@ class Session:
 
     # ---- выполнение после «✅ Подтвердить» ----
     async def execute(self) -> list[str]:
-        sign = f"через Telegram-бота по запросу {self.person.gen}"
+        sign = self.L(f"через Telegram-бота по запросу {self.person.gen}",
+                      f"via Telegram bot on behalf of {self.person.name_en}")
+        via = self.L("через Telegram-бота", "via Telegram bot")
+        who = self.L(self.person.name, self.person.name_en)
         done = []
         async with AsanaClient(self.token) as api:
             for a in self.pending:
@@ -341,17 +380,18 @@ class Session:
                         await self.find_project(api, a.args["project"])
                     if a.kind == "complete":
                         await api.write("PUT", f"/tasks/{a.args['task']}", {"completed": True})
-                        await api.write("POST", f"/tasks/{a.args['task']}/stories", {"text": f"✅ Отмечено {sign}"})
+                        await api.write("POST", f"/tasks/{a.args['task']}/stories", {"text": self.L(f"✅ Отмечено {sign}", f"✅ Completed {sign}")})
                     elif a.kind == "due":
                         await api.write("PUT", f"/tasks/{a.args['task']}", {"due_on": a.args["due_on"]})
                         await api.write("POST", f"/tasks/{a.args['task']}/stories",
-                                        {"text": f"📅 Срок изменён на {a.args['due_on']} {sign}"})
+                                        {"text": self.L(f"📅 Срок изменён на {a.args['due_on']} {sign}",
+                                                        f"📅 Due date changed to {a.args['due_on']} {sign}")})
                     elif a.kind == "comment":
                         await api.write("POST", f"/tasks/{a.args['task']}/stories",
-                                        {"text": f"{a.args['text']}\n\n— {self.person.name} ({sign.split(' по ')[0]})"})
+                                        {"text": f"{a.args['text']}\n\n— {who} ({via})"})
                     elif a.kind == "create":
                         data = {"name": a.args["name"],
-                                "notes": (a.args["notes"] + "\n\n" if a.args["notes"] else "") + f"Создано {sign}"}
+                                "notes": (a.args["notes"] + "\n\n" if a.args["notes"] else "") + self.L(f"Создано {sign}", f"Created {sign}")}
                         if a.args["section"]:
                             data["memberships"] = [{"project": a.args["project"], "section": a.args["section"]}]
                         else:
@@ -364,11 +404,11 @@ class Session:
                     elif a.kind == "report":
                         await api.write("POST", "/status_updates", {
                             "parent": a.args["project"], "status_type": a.args["status"],
-                            "title": a.args["title"], "text": a.args["text"] + f"\n\n— {self.person.name}, {sign.split(' по ')[0]}",
+                            "title": a.args["title"], "text": a.args["text"] + f"\n\n— {who}, {via}",
                         })
                     done.append(f"✅ {a.text.splitlines()[0]}")
                 except (AsanaError, ValueError) as err:
-                    done.append(f"❌ {a.text.splitlines()[0]} — не выполнено: {err}")
+                    done.append(f"❌ {a.text.splitlines()[0]} — {self.L('не выполнено', 'not done')}: {err}")
         self.pending.clear()
         drop_cache("tasks:")
         drop_cache("projects")
@@ -398,7 +438,9 @@ class Session:
             "- Будь подсказчиком: если запрос неполный или задачу лучше сформулировать иначе — "
             "скажи об этом коротко.\n"
             "- Удалять задачи и архивировать проекты нельзя — так и отвечай.\n"
-            "- Отвечай кратко, по-русски. Проекты называй номером и коротким адресом. "
+            "- ЯЗЫК: отвечай на том языке, на котором пишет сотрудник (русский или английский). "
+            "Английские запросы понимай и выполняй так же, как русские. Отчёт пиши на языке сотрудника.\n"
+            "- Отвечай кратко. Проекты называй номером и коротким адресом. "
             "Списки — строками с «•», жирный — **так**, без заголовков #."
         )
 

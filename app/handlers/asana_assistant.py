@@ -19,7 +19,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from app import keyboards as kb
 from app.asana_assistant import (
-    BY_KEY, BY_TG, MANAGERS, PEOPLE, TOOLS, Person, Session, all_projects, drop_cache, project_members,
+    detect_lang, BY_KEY, BY_TG, MANAGERS, PEOPLE, TOOLS, Person, Session, all_projects, drop_cache, project_members,
     resolve_person, users,
 )
 from app.asana_client import AsanaClient
@@ -62,14 +62,14 @@ def can_act_as(config, uid: int, p: Person) -> bool:
 
 
 def _people_kb(people: list[Person]) -> InlineKeyboardMarkup:
-    btns = [InlineKeyboardButton(text=p.name, callback_data=f"{CB}:p:{p.key}") for p in people]
+    btns = [InlineKeyboardButton(text=p.label, callback_data=f"{CB}:p:{p.key}") for p in people]
     return InlineKeyboardMarkup(inline_keyboard=[btns[i:i + 3] for i in range(0, len(btns), 3)])
 
 
 def _confirm_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"{CB}:ok"),
-        InlineKeyboardButton(text="✖️ Отмена", callback_data=f"{CB}:no"),
+        InlineKeyboardButton(text="✅ Подтвердить / Confirm", callback_data=f"{CB}:ok"),
+        InlineKeyboardButton(text="✖️ Отмена / Cancel", callback_data=f"{CB}:no"),
     ]])
 
 
@@ -83,21 +83,21 @@ async def _reply(message: Message, text: str, markup=None) -> None:
             await message.answer(strip_html(part), reply_markup=mk, parse_mode=None)
 
 
-@router.message(F.text == kb.BTN_ASANA)
+@router.message(F.text.in_({kb.BTN_ASANA, kb.BTN_ASANA_OLD}))
 async def open_asana(message: Message, state: FSMContext, config) -> None:
     uid = message.from_user.id
     if not config.asana_token:
-        await message.answer("⚙️ Asana пока не подключена к боту (нет токена). Сообщите Николаю @Nikolay_ioio.")
+        await message.answer("⚙️ Asana пока не подключена к боту. Сообщите Николаю @Nikolay_ioio.\n⚙️ Asana is not connected yet. Please contact Nikolay @Nikolay_ioio.")
         return
     if is_manager(config, uid):
-        await message.answer("✅ <b>Asana: задачи</b>\n\nЗа кого работаем? Выберите сотрудника:",
+        await message.answer("✅ <b>Asana: задачи / tasks</b>\n\nЗа кого работаем? Выберите сотрудника:\nWho are we working for? Choose an employee:",
                              reply_markup=_people_kb(PEOPLE))
         return
     p = BY_TG.get(uid)
     if p is None:
-        await message.answer("⛔ У вас нет доступа к работе с Asana через бота. Обратитесь к Николаю @Nikolay_ioio.")
+        await message.answer("⛔ У вас нет доступа к Asana через бота. Обратитесь к Николаю @Nikolay_ioio.\n⛔ You don't have access to Asana via the bot. Please contact Nikolay @Nikolay_ioio.")
         return
-    await message.answer("✅ <b>Asana: задачи</b>", reply_markup=_people_kb([p]))
+    await message.answer("✅ <b>Asana: задачи / tasks</b>\n\nНажмите своё имя / Tap your name:", reply_markup=_people_kb([p]))
 
 
 @router.callback_query(F.data.startswith(f"{CB}:p:"))
@@ -105,7 +105,7 @@ async def choose_person(callback: CallbackQuery, state: FSMContext, config) -> N
     uid = callback.from_user.id
     p = BY_KEY.get(callback.data.split(":")[-1])
     if p is None or not can_act_as(config, uid, p):
-        await callback.answer("⛔ Можно выбрать только себя", show_alert=True)
+        await callback.answer("⛔ Можно выбрать только себя / You can only choose yourself", show_alert=True)
         return
     await callback.answer()
     try:
@@ -115,7 +115,7 @@ async def choose_person(callback: CallbackQuery, state: FSMContext, config) -> N
             n = len(await s.scope(api)) if user else 0
     except Exception as err:  # noqa: BLE001
         logging.exception("Asana-помощник: не удалось подключиться")
-        await callback.message.answer("😕 Asana сейчас не отвечает. Попробуйте позже.")
+        await callback.message.answer("😕 Asana сейчас не отвечает. Попробуйте позже.\n😕 Asana is not responding. Please try later.")
         await alert_admin(callback.bot, config, "⚠️ Asana-помощник: " + html.escape(f"{type(err).__name__}: {err}"[:300]))
         return
     if not user:
@@ -128,24 +128,25 @@ async def choose_person(callback: CallbackQuery, state: FSMContext, config) -> N
     await state.set_state(AsanaChat.chat)
     await state.update_data(asana_person=p.key, history=[])
     await callback.message.answer(
-        f"✅ Работаем с проектами <b>{p.gen}</b> в Asana — их {n} (там, где {p.name} в участниках проекта).\n\n"
-        "Пишите текстом или голосом, например:\n"
-        "• «сводка по моим проектам»\n"
-        "• «где у меня давно не отмечались задачи?»\n"
-        "• «какие задачи остались по 385?»\n"
-        "• «отметь в 385 задачу по визуализациям»\n"
-        "• «поставь Омару задачу в 392 „Замер“ на пятницу»\n"
-        "• «сделай отчёт по 385»\n\n"
-        "Изменения в Asana — только после кнопки «✅ Подтвердить».",
+        f"✅ Работаем с проектами <b>{p.gen}</b> в Asana — их {n} (где {p.name} в участниках проекта).\n"
+        "Пишите текстом или голосом: «сводка по моим проектам», «где давно не отмечались задачи?», "
+        "«какие задачи остались по 385?», «отметь в 385 задачу по визуализациям», "
+        "«поставь Омару задачу в 392 „Замер“ на пятницу», «сделай отчёт по 385».\n"
+        "Изменения в Asana — только после кнопки «✅ Подтвердить».\n\n"
+        f"🇬🇧 Working with <b>{p.name_en}</b>'s projects in Asana — {n} (where {p.name_en} is a project member).\n"
+        "Write or send a voice message: “summary of my projects”, “where haven't tasks been checked off for a while?”, "
+        "“what tasks are left in 385?”, “mark the visualization task in 385 as done”, "
+        "“create a task for Omar in 392 ‘Measurements’ due Friday”, “write a status update for 385”.\n"
+        "Changes in Asana happen only after you tap “✅ Confirm”.",
         reply_markup=kb.asana_chat_menu(),
     )
 
 
-@router.message(AsanaChat.chat, F.text == kb.BTN_ASANA_EXIT)
+@router.message(AsanaChat.chat, F.text.in_({kb.BTN_ASANA_EXIT, "⬅️ Выйти из Asana"}))
 async def exit_asana(message: Message, state: FSMContext, config) -> None:
     _sessions.pop(message.from_user.id, None)
     await state.clear()
-    await message.answer("Готово, вышли из Asana.", reply_markup=kb.main_menu(config.is_admin(message.from_user.id)))
+    await message.answer("Готово, вышли из Asana. / Done, you left Asana.", reply_markup=kb.main_menu(config.is_admin(message.from_user.id)))
 
 
 @router.message(AsanaChat.chat, F.text | F.voice)
@@ -155,11 +156,11 @@ async def ask(message: Message, state: FSMContext, config, knowledge, transcribe
     s = _sessions.get(uid)
     if s is None or s.person.key != data.get("asana_person") or knowledge.answerer is None:
         await state.clear()
-        await message.answer("Сессия Asana закончилась — нажмите «✅ Asana: задачи» ещё раз.",
+        await message.answer("Сессия Asana закончилась — нажмите «✅ Asana: задачи / tasks» ещё раз.\nThe Asana session has ended — tap «✅ Asana: задачи / tasks» again.",
                              reply_markup=kb.main_menu(config.is_admin(uid)))
         return
     if uid in _busy:
-        await message.answer("⏳ Ещё обрабатываю прошлый запрос — секунду.")
+        await message.answer("⏳ Ещё обрабатываю прошлый запрос… / Still working on your previous request…")
         return
     question = message.text or ""
     if message.voice:
@@ -169,11 +170,12 @@ async def ask(message: Message, state: FSMContext, config, knowledge, transcribe
             logging.exception("Asana-помощник: не распознал голос")
             question = ""
         if not question:
-            await message.answer("Не расслышал — повторите или напишите текстом.")
+            await message.answer("Не расслышал — повторите или напишите текстом. / Couldn't hear you — please repeat or type it.")
             return
     dropped = bool(s.pending)
     s.pending.clear()  # новое сообщение отменяет неподтверждённые действия
     s.today = now_dubai().date()
+    s.lang = detect_lang(question)
     _busy.add(uid)
     await message.bot.send_chat_action(message.chat.id, "typing")
     try:
@@ -184,7 +186,7 @@ async def ask(message: Message, state: FSMContext, config, knowledge, transcribe
         )
     except Exception as err:  # noqa: BLE001
         logging.exception("Asana-помощник: ошибка")
-        await message.answer("😕 Не получилось выполнить запрос. Попробуйте ещё раз чуть позже.")
+        await message.answer(s.L("😕 Не получилось выполнить запрос. Попробуйте ещё раз чуть позже.", "😕 Couldn't complete the request. Please try again a bit later."))
         await alert_admin(message.bot, config, "⚠️ Asana-помощник: " + html.escape(describe_error(err)))
         return
     finally:
@@ -193,10 +195,10 @@ async def ask(message: Message, state: FSMContext, config, knowledge, transcribe
     await state.update_data(history=history[-16:])
     text = (f"🎙 <i>{html.escape(question)}</i>\n\n" if message.voice else "")
     if dropped:
-        text += "<i>(прошлое неподтверждённое действие отменено)</i>\n\n"
+        text += s.L("<i>(прошлое неподтверждённое действие отменено)</i>\n\n", "<i>(the previous unconfirmed action was cancelled)</i>\n\n")
     text += render_markdown(answer or "—")
     if s.pending:
-        text += "\n\n<b>Подтвердите изменения в Asana:</b>\n" + "\n".join(
+        text += s.L("\n\n<b>Подтвердите изменения в Asana:</b>\n", "\n\n<b>Please confirm the changes in Asana:</b>\n") + "\n".join(
             f"• {html.escape(a.text)}" for a in s.pending)
         await _reply(message, text, _confirm_kb())
     else:
@@ -208,7 +210,7 @@ async def confirm(callback: CallbackQuery, state: FSMContext, config) -> None:
     uid = callback.from_user.id
     s = _sessions.get(uid)
     if s is None or not s.pending:
-        await callback.answer("Нечего подтверждать — действие уже выполнено или отменено.", show_alert=True)
+        await callback.answer("Нечего подтверждать / Nothing to confirm", show_alert=True)
         return
     await callback.answer()
     try:
@@ -222,13 +224,13 @@ async def confirm(callback: CallbackQuery, state: FSMContext, config) -> None:
         s.pending.clear()
         history.append({"role": "user", "content": "[Сотрудник отменил: " + "; ".join(texts) + "]"})
         await state.update_data(history=history[-16:])
-        await callback.message.answer("✖️ Отменено, в Asana ничего не меняли.")
+        await callback.message.answer(s.L("✖️ Отменено, в Asana ничего не меняли.", "✖️ Cancelled, nothing was changed in Asana."))
         return
     try:
         results = await s.execute()
     except Exception as err:  # noqa: BLE001
         logging.exception("Asana-помощник: не удалось выполнить изменения")
-        await callback.message.answer("😕 Asana не приняла изменения. Попробуйте позже.")
+        await callback.message.answer(s.L("😕 Asana не приняла изменения. Попробуйте позже.", "😕 Asana did not accept the changes. Please try later."))
         await alert_admin(callback.bot, config, "⚠️ Asana-помощник (запись): " + html.escape(f"{err}"[:300]))
         return
     history.append({"role": "user", "content": "[Выполнено в Asana после подтверждения: " + "; ".join(results) + "]"})

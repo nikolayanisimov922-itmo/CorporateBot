@@ -26,8 +26,9 @@ BTN_BALANCE = "💰 Баланс / Balance"
 BTN_MGMT = "📈 Управление / Management"
 BTN_WA = "📊 Анализ чатов WhatsApp"
 BTN_DIGEST = "☀️ Отчёт по проектам"
-BTN_ASANA = "✅ Asana: задачи"
-BTN_ASANA_EXIT = "⬅️ Выйти из Asana"
+BTN_ASANA = "✅ Asana: задачи / tasks"
+BTN_ASANA_EXIT = "⬅️ Выйти из Asana / Exit"
+BTN_ASANA_OLD = "✅ Asana: задачи"  # старая подпись — у кого клавиатура не обновилась
 BTN_DIGEST_EXIT = "⬅️ Закончить вопросы / Exit"
 BTN_HELP = "ℹ️ Помощь / Help"
 BTN_LANG = "🌐 English / Русский"
@@ -38,7 +39,7 @@ BTN_CANCEL = "❌ Отмена / Cancel"
 MAIN_BUTTONS = {
     BTN_KNOWLEDGE, BTN_SEND_DATA, BTN_AGREEMENTS, BTN_BLACKBOX, BTN_ABSENCE, BTN_ABSENCE_OLD,
     BTN_ABS_REPORT, BTN_ABS_VACATION, BTN_MENU, BTN_BROADCAST,
-    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_WA, BTN_DIGEST, BTN_ASANA, BTN_HELP, BTN_LANG, BTN_CANCEL,
+    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_WA, BTN_DIGEST, BTN_ASANA, BTN_ASANA_OLD, BTN_HELP, BTN_LANG, BTN_CANCEL,
 }
 
 # callback_data для подтверждения рассылки
@@ -86,7 +87,7 @@ def asana_chat_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text=BTN_ASANA_EXIT)]],
         resize_keyboard=True,
-        input_field_placeholder="Что сделать в Asana?",
+        input_field_placeholder="Что сделать в Asana? / What to do in Asana?",
     )
 
 

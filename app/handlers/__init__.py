@@ -4,6 +4,7 @@ from aiogram import Router
 from app.handlers import (
     absence,
     agreements,
+    asana_assistant,
     billing,
     blackbox,
     broadcast,
@@ -36,5 +37,6 @@ def setup_routers() -> Router:
     router.include_router(meetings.router)
     router.include_router(wa_monitor.router)
     router.include_router(digest.router)
+    router.include_router(asana_assistant.router)
     router.include_router(menu.router)
     return router

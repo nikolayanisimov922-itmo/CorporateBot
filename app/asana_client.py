@@ -1,6 +1,7 @@
-"""Asana REST API — ТОЛЬКО чтение (GET). Токен — ASANA_TOKEN в .env.
+"""Asana REST API. Токен — ASANA_TOKEN в .env.
 
-Используется утренним дайджестом руководителей. Ничего в Asana не меняет.
+Дайджест руководителей пользуется только чтением (get_all). Запись (write) —
+только помощник «✅ Asana: задачи», и только после подтверждения сотрудником.
 """
 from __future__ import annotations
 
@@ -63,3 +64,19 @@ class AsanaClient:
             if not nxt:
                 return out
             p = dict(p, offset=nxt)
+
+    async def get_one(self, path: str, params: dict) -> dict:
+        return (await self._get(path, params)).get("data") or {}
+
+    async def write(self, method: str, path: str, data: dict) -> dict:
+        """POST/PUT. Используется ТОЛЬКО помощником после кнопки «Подтвердить»."""
+        assert self._session is not None and method in ("POST", "PUT")
+        async with self._sem:
+            self.calls += 1
+            async with self._session.request(method, BASE + path, json={"data": data}) as resp:
+                text = await resp.text()
+                if resp.status not in (200, 201):
+                    raise AsanaError(f"{method} {path}: HTTP {resp.status}: {text[:300]}")
+                import json as _json
+
+                return (_json.loads(text) or {}).get("data") or {}

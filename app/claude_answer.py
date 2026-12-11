@@ -312,6 +312,34 @@ class ClaudeAnswerer:
         resp = await self._create(model=model, max_tokens=1500, system=system, messages=messages)
         return "".join(b.text for b in resp.content if b.type == "text").strip()
 
+    async def run_tools(
+        self, system: str, messages: list, tools: list, executor, model: str | None = None,
+        max_rounds: int = 10,
+    ) -> str:
+        """Чат с инструментами: executor(name, input) — async, возвращает dict.
+
+        messages — история (только текст) + новый вопрос. Блоки инструментов в
+        историю не сохраняем: они нужны только внутри одного ответа.
+        """
+        msgs = list(messages)
+        for _ in range(max_rounds):
+            resp = await self._create(model=model, max_tokens=2000, system=system, tools=tools, messages=msgs)
+            if resp.stop_reason != "tool_use":
+                return "".join(b.text for b in resp.content if b.type == "text").strip()
+            msgs.append({"role": "assistant", "content": resp.content})
+            results = []
+            for b in resp.content:
+                if b.type != "tool_use":
+                    continue
+                try:
+                    out = json.dumps(await executor(b.name, b.input or {}), ensure_ascii=False, default=str)
+                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": out[:40000]})
+                except Exception as err:  # noqa: BLE001
+                    results.append({"type": "tool_result", "tool_use_id": b.id,
+                                    "content": f"Ошибка: {err}", "is_error": True})
+            msgs.append({"role": "user", "content": results})
+        return "Запрос получился слишком сложным — попробуйте разбить его на шаги."
+
     async def structure_problem(self, description: str) -> str:
         """«Чёрный ящик»: приводит рассказ о проблеме в вид «что произошло / выводы».
 

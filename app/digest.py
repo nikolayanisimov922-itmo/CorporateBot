@@ -103,6 +103,7 @@ class Built:
     asana_snap: dict | None
     master_snap: dict | None
     context: str = ""  # полные данные для чата «💬 Задать вопрос по дайджесту»
+    built_at: dt.datetime | None = None  # момент сбора данных — с него начнётся следующее окно
 
 
 # --- контекст для вопросов руководителя ---------------------------------------------------
@@ -141,7 +142,7 @@ def _asana_context(asana, today: dt.date) -> str:
         will = [t.name for t in p.tasks if WILL_RE.search(t.name)]
         lines.append(
             f"### {p.name}\n"
-            f"тип: {project_type(p.number)}; статус: {STATUS_RU.get(p.status, 'нет отчёта')}; "
+            f"стадия: {p.stage}; тип: {project_type(p.number)}; статус: {STATUS_RU.get(p.status, 'нет отчёта')}; "
             f"ответственный: {p.owner or 'нет'}; команда: {', '.join(first_name(m) for m in p.members) or '—'}; "
             f"плановая дата: {p.plan_date or 'нет'}; создан: {p.created_at.date() if p.created_at else '—'}; "
             f"последнее действие людей: {last}\n"
@@ -255,6 +256,7 @@ async def build(
         return short
 
     asana_numbers = {p.number.upper() for p in asana.projects} if asana else None
+    stages = digest_asana.stage_map(asana)
     out = []
     for r in recipients:
         rec = store.rec(r.key)
@@ -262,7 +264,7 @@ async def build(
         date_ru = f"{local.day} {MONTHS_GEN[local.month - 1]}"
         blocks: list[str] = [f"☀️ <b>Дайджест руководителя</b> · {date_ru}"]
 
-        blocks.append("\n".join(digest_whatsapp.render(wa.get(wa_hours(starts[r.key], now)), r.key)))
+        blocks.append("\n".join(digest_whatsapp.render(wa.get(wa_hours(starts[r.key], now)), r.key, stages)))
 
         asana_snap = None
         if asana is not None:
@@ -305,7 +307,7 @@ async def build(
             "== ASANA: ВСЕ КЛИЕНТСКИЕ ПРОЕКТЫ ==\n" + (_asana_context(asana, local.date()) if asana else "недоступна"),
             "== МАСТЕР-ТАБЛИЦЫ ==\n" + _master_context(markets),
         ])
-        out.append(Built(r, pack(blocks), asana_snap, master_snap, context))
+        out.append(Built(r, pack(blocks), asana_snap, master_snap, context, built_at=now))
     store.save()  # кэш сокращённых отчётов и состояние Asana
     return out
 
@@ -333,10 +335,42 @@ def commit(store: DigestStore, b: Built, now: dt.datetime, sent: bool) -> None:
             rec["asana"] = b.asana_snap
         if b.master_snap is not None:
             rec["master"] = b.master_snap
-        rec["last_sent"] = now.isoformat()
+        # Следующее окно начинается с момента СБОРА данных (08:20), а не отправки (08:30):
+        # иначе события между сбором и отправкой не попали бы ни в один дайджест.
+        rec["last_sent"] = (b.built_at or now).isoformat()
     else:
         if "asana" not in rec and b.asana_snap is not None:
             rec["asana"] = b.asana_snap
         if "master" not in rec and b.master_snap is not None:
             rec["master"] = b.master_snap
     store.save()
+
+
+# --- архив отправленных дайджестов (60 дней) ---------------------------------------------
+
+LOG_DIR = pathlib.Path("data") / "digest_log"
+LOG_DAYS = 60
+
+
+def archive(b: Built, chat_id: int, kind: str) -> None:
+    """Сохраняет отправленный дайджест и все данные к нему (WhatsApp, Asana, таблицы).
+
+    kind: утро/вечер по расписанию («scheduled»), по кнопке («on_demand»), тест («test»).
+    Файл: data/digest_log/2026-12-14_0820_alexander_scheduled_578077332.txt
+    """
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        at = (b.built_at or dt.datetime.now(UTC)).astimezone(ZoneInfo("Asia/Dubai"))
+        name = f"{at:%Y-%m-%d_%H%M}_{b.recipient.key}_{kind}_{chat_id}.txt"
+        sent = html.unescape(re.sub(r"<[^>]+>", "", "\n\n".join(b.messages)))
+        (LOG_DIR / name).write_text(
+            f"Собран: {at:%d.%m.%Y %H:%M} (Дубай). Получатель: {b.recipient.name}. Тип: {kind}. Чат: {chat_id}\n\n"
+            f"===== ЧТО ОТПРАВЛЕНО =====\n{sent}\n\n===== ДАННЫЕ =====\n{b.context}",
+            encoding="utf-8",
+        )
+        cutoff = dt.datetime.now().timestamp() - LOG_DAYS * 86400
+        for f in LOG_DIR.glob("*.txt"):
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+    except OSError:
+        logging.exception("Дайджест: не удалось сохранить в архив")

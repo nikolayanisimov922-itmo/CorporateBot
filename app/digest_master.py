@@ -149,6 +149,14 @@ def render(
                     txt += ", в Asana не заведён"
                 lines.setdefault(num, []).append(txt)
         for num in sorted(lines, key=lambda n: sort_key(n)):
-            text = f"{flag} {e(num)} {e(short_name(m.names.get(num, ''), num))} — " + "; ".join(lines[num])
+            # Стадию показывает лист: есть на листе комплектации/реализации → реализация,
+            # только на листе разработки → дизайн.
+            if any(num in m.statuses.get(d, {}) for d in ("комплектация", "стройка")):
+                st = " (реализация)"
+            elif num in m.statuses.get("дизайн", {}):
+                st = " (дизайн)"
+            else:
+                st = ""
+            text = f"{flag} {e(num)} {e(short_name(m.names.get(num, ''), num))}{st} — " + "; ".join(lines[num])
             (warn if num in bad else changes).append(("⚠️ " if num in bad else "• ") + text)
     return money, warn + changes, new_snap

@@ -118,6 +118,22 @@ class Project:
         dues = [t.due_on for t in self.tasks if not t.completed and t.due_on]
         return max(dues) if dues else None
 
+    @property
+    def stage(self) -> str:
+        """«дизайн» / «реализация» — НЕ по коду номера, а по самому проекту.
+
+        Новая структура: раздел DESIGN закрыт полностью → реализация, иначе дизайн
+        (нет блока DESIGN, но есть PROCUREMENT/CONSTRUCTION → реализация).
+        Старая структура: закрыта «Будет комплектация / стройка» → реализация, иначе дизайн.
+        """
+        blocks = self.blocks()
+        if blocks:
+            design = next((ts for b, ts in blocks if b == "DESIGN"), None)
+            if design is None:
+                return "реализация"
+            return "реализация" if design and all(t.completed for t in design) else "дизайн"
+        return "реализация" if any(t.completed and WILL_RE.search(t.name) for t in self.tasks) else "дизайн"
+
     def blocks(self) -> list[tuple[str, list[Task]]]:
         """Новая структура: [(DESIGN|PROCUREMENT|CONSTRUCTION, задачи блока)]."""
         out: list[tuple[str, set[str]]] = []
@@ -251,7 +267,8 @@ async def render(
 
     for p in projects:
         o = old.get(p.gid)
-        t = e(title(p.number, p.name))
+        st = f" ({p.stage})"
+        t = e(title(p.number, p.name)) + st
         owner = first_name(p.owner) or "нет ответственного"
         will_done = bool((o or {}).get("will_done"))
         blocks_now = {b for b, ts in p.blocks() if ts and all(x.completed for x in ts)}
@@ -337,15 +354,15 @@ async def render(
             if last:
                 wd = working_days_between(dt.datetime.fromisoformat(last).date(), today)
                 if wd > NOT_MAINTAINED_WD:
-                    not_maintained.append((p, f"{e(p.number)} — {e(owner)} ({wd} дн.)"))
+                    not_maintained.append((p, f"{e(p.number)}{st} — {e(owner)} ({wd} дн.)"))
                     nm_gids.add(p.gid)
             else:
-                not_maintained.append((p, f"{e(p.number)} — {e(owner)} (3+ нед.)"))
+                not_maintained.append((p, f"{e(p.number)}{st} — {e(owner)} (3+ нед.)"))
                 nm_gids.add(p.gid)
 
         # 6. Без изменений (Николаю)
         if nikolay and p.active and p.gid not in nm_gids and not in_window:
-            quiet.append(e(p.number))
+            quiet.append(e(p.number) + st)
 
         new_snap["projects"][p.gid] = {
             "number": p.number, "owner": p.owner, "due": p.due_on, "status": p.status,
@@ -363,11 +380,11 @@ async def render(
 
     # Проблемы (Николаю)
     if nikolay:
-        no_owner = [p.number for p in projects if not p.owner]
-        no_due = [p.number for p in projects if p.active and not p.due_on]
-        overdue = [f"{p.number} (план {fmt_ddmm(p.due_on)})" for p in projects
+        no_owner = [f"{p.number} ({p.stage})" for p in projects if not p.owner]
+        no_due = [f"{p.number} ({p.stage})" for p in projects if p.active and not p.due_on]
+        overdue = [f"{p.number} ({p.stage}, план {fmt_ddmm(p.due_on)})" for p in projects
                    if today.weekday() == 0 and p.active and p.due_on and dt.date.fromisoformat(p.due_on) < today]
-        done_not_arch = [p.number for p in projects if p.status in DONE]
+        done_not_arch = [f"{p.number} ({p.stage})" for p in projects if p.status in DONE]
         for label, items in (("Нет ответственного", no_owner), ("Нет плановой даты", no_due),
                              ("Срок прошёл (по понедельникам)", overdue),
                              ("Статус «Завершён», но не в архиве", done_not_arch)):
@@ -401,3 +418,22 @@ async def render(
     plain = "\n".join(re.sub(r"<[^>]+>", "", h) + "\n" + "\n".join(re.sub(r"<[^>]+>", "", x) for x in ls)
                       for h, ls in sections)
     return AsanaView(sections, new_snap, plain)
+
+
+def stage_map(data: AsanaData | None) -> dict[str, str]:
+    """{номер проекта: стадия} — для пометок в блоках WhatsApp и мастер-таблиц."""
+    out: dict[str, str] = {}
+    for p in (data.projects if data else []):
+        out[p.number.upper()] = p.stage
+    return out
+
+
+def stage_for(number: str, stages: dict[str, str]) -> str | None:
+    """Стадия по номеру: точное совпадение; иначе — если у всех проектов с той же
+    основой номера (393-02, 393-03…) стадия одна."""
+    n = number.upper()
+    if n in stages:
+        return stages[n]
+    base = re.split(r"-0\d$", n)[0]
+    same = {v for k, v in stages.items() if re.split(r"-0\d$", k)[0] == base}
+    return same.pop() if len(same) == 1 else None

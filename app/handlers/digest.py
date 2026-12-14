@@ -39,6 +39,7 @@ from app.digest import (
     DigestStore,
     build,
     commit,
+    archive,
     load_context,
     save_context,
     send_time,
@@ -99,9 +100,10 @@ async def _send(bot, chat_id: int, messages: list[str], ask_key: str | None = No
                                    disable_web_page_preview=True, reply_markup=markup)
 
 
-async def _deliver(bot, chat_id: int, b) -> None:
+async def _deliver(bot, chat_id: int, b, kind: str = "scheduled") -> None:
     save_context(chat_id, b.recipient.key, b.context)
     await _send(bot, chat_id, b.messages, ask_key=b.recipient.key)
+    archive(b, chat_id, kind)
 
 
 # --- ☀️ Отчёт по проектам (по кнопке) -------------------------------------------------------
@@ -124,7 +126,7 @@ async def on_demand(message: Message, state: FSMContext, config, sheets, knowled
     async def run() -> None:
         try:
             built = await build([r], config, sheets, knowledge.answerer, store())
-            await _deliver(message.bot, message.chat.id, built[0])
+            await _deliver(message.bot, message.chat.id, built[0], "on_demand")
         except Exception:  # noqa: BLE001
             logging.exception("Дайджест: отчёт по кнопке не собрался")
             await message.answer("😕 Не получилось собрать отчёт. Попробуйте позже — админ уже знает.")
@@ -237,7 +239,7 @@ async def digest_test(message: Message, command: CommandObject, config, sheets, 
                 await message.bot.send_message(
                     message.chat.id, f"🧪 <b>ТЕСТ — дайджест для {NAMES_DAT[b.recipient.key]}</b>"
                 )
-                await _deliver(message.bot, message.chat.id, b)
+                await _deliver(message.bot, message.chat.id, b, "test")
                 commit(store(), b, now, sent=False)
         except Exception as err:  # noqa: BLE001
             logging.exception("Дайджест: тест упал")

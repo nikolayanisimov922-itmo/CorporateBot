@@ -37,7 +37,27 @@ def parse(report: str) -> list[Chat]:
     return chats
 
 
-def render(chats: list[Chat] | None, who: str) -> list[str]:
+CHAT_NUM_RE = re.compile(r"((?:US)?\d{3,4}(?:/\d{2,4})?-0\d)", re.IGNORECASE)
+
+
+def _tag(raw: str, stages: dict[str, str] | None) -> str:
+    """После номера проекта в первой строке чата — «(дизайн)» / «(реализация)»."""
+    if not stages:
+        return raw
+    from app.digest_asana import stage_for
+
+    head, _, rest = raw.partition("\n")
+    m = CHAT_NUM_RE.search(head)
+    st = stage_for(m.group(1), stages) if m else None
+    if not st:
+        return raw
+    # Пометка — после названия чата, перед « — суть проблемы» (или в конце строки).
+    cut = min((i for i in (head.find(" — ", m.end()), head.find(" - ", m.end())) if i != -1), default=len(head))
+    head = head[:cut].rstrip() + f" ({st})" + head[cut:]
+    return head + ("\n" + rest if rest else "")
+
+
+def render(chats: list[Chat] | None, who: str, stages: dict[str, str] | None = None) -> list[str]:
     """Строки блока (HTML). who: alexander (только ОАЭ) / nikolay (ОАЭ, США) / ivan (США, ОАЭ)."""
     if chats is None:
         return ["💬 <b>ЧАТЫ WHATSAPP</b>", "Блок WhatsApp недоступен, проверьте контейнер wa-collector"]
@@ -59,5 +79,5 @@ def render(chats: list[Chat] | None, who: str) -> list[str]:
             out.append("Проблемных чатов не найдено")
             continue
         for c in part:
-            out += ["", render_report(c.raw)]
+            out += ["", render_report(_tag(c.raw, stages))]
     return out

@@ -88,8 +88,13 @@ class Engine:
         return await self._ask([{"type": "text", "text": kb.prompt("02_passport.md")}], blocks, 16000, "medium")
 
     # 3. Уточнение + предложенные акценты
-    async def clarify(self, request: dict, passport: str | None) -> dict:
-        content = ("Разобранный запрос:\n" + json.dumps(request, ensure_ascii=False)
+    async def clarify(self, request: dict, passport: str | None, round_no: int = 1) -> dict:
+        rule = ("Раунд 1: единственное уточнение за разговор — вопросы только о важном пропущенном, не больше 2–3."
+                if round_no <= 1 else
+                "Раунд 2+: вопросов НЕ задавай совсем, акценты не перечисляй. Одной-двумя строками подтверди, "
+                "что учёл дополнение, и закончи «Нажмите «Создать сценарии».»")
+        content = (f"РАУНД УТОЧНЕНИЯ: {round_no}. " + rule
+                   + "\n\nРазобранный запрос:\n" + json.dumps(request, ensure_ascii=False)
                    + "\n\nПаспорт проекта:\n" + (passport or "проект не указан"))
         try:
             return _json(await self._ask([{"type": "text", "text": kb.prompt("03_clarify.md")}], content, 4000, "low"))

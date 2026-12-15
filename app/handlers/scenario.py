@@ -64,6 +64,8 @@ class Sess:
     suggestions: list[str] = field(default_factory=list)
     candidates: list[dict] = field(default_factory=list)  # найдено несколько проектов — ждём выбора
     project_key: str | None = None  # номер проекта, по которому загружен паспорт
+    warned_for: str | None = "-"  # по какому проекту уже показали предупреждения (не повторяем)
+    rounds: int = 0  # ответов на рассказ человека: вопросы — только в 1-м (2-й раз после стартового текста)
     chosen: set[int] = field(default_factory=set)
     variants: list[str] = field(default_factory=list)
     trends: str | None = None
@@ -216,11 +218,17 @@ async def _clarify(message: Message, s: Sess, status: Status, eng: Engine, text:
     if s.history is None:
         s.history = skb.History(user_id, s.request.get("project_number"))
     s.history.add("request", text=text, parsed=s.request)
-    await status("💡 Готовлю уточнения…")
-    res = await eng.clarify(s.request, s.passport)
-    s.suggestions = [str(a) for a in (res.get("suggested_accents") or [])][:6]
-    s.chosen = set()
-    warn = _warnings(s)
+    s.rounds += 1
+    await status("💡 Готовлю уточнения…" if s.rounds == 1 else "💡 Учитываю дополнение…")
+    res = await eng.clarify(s.request, s.passport, s.rounds)
+    new = [str(a) for a in (res.get("suggested_accents") or [])][:6]
+    if s.rounds == 1 or (new and not s.suggestions):
+        s.suggestions, s.chosen = new, set()
+    # После первого раунда акценты и отмеченные галочки не сбрасываем — кнопки остаются прежними.
+    warn = ""
+    if s.warned_for != (s.project_key or s.meta.get("error")):  # по этому проекту ещё не предупреждали
+        warn = _warnings(s)
+        s.warned_for = s.project_key or s.meta.get("error")
     msg = (warn + "\n\n" if warn else "") + (res.get("message") or "")
     if status.msg:
         try:

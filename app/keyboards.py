@@ -28,6 +28,8 @@ BTN_WA = "📊 Анализ чатов WhatsApp"
 BTN_DIGEST = "☀️ Отчёт по проектам"
 BTN_ASANA = "✅ Asana: задачи / tasks"
 BTN_ASANA_EXIT = "⬅️ Выйти из Asana / Exit"
+BTN_SCENARIO = "🎬 Сценарий ролика"
+BTN_SCENARIO_EXIT = "⬅️ Выйти из сценариев"
 BTN_ASANA_OLD = "✅ Asana: задачи"  # старая подпись — у кого клавиатура не обновилась
 BTN_DIGEST_EXIT = "⬅️ Закончить вопросы / Exit"
 BTN_HELP = "ℹ️ Помощь / Help"
@@ -39,7 +41,7 @@ BTN_CANCEL = "❌ Отмена / Cancel"
 MAIN_BUTTONS = {
     BTN_KNOWLEDGE, BTN_SEND_DATA, BTN_AGREEMENTS, BTN_BLACKBOX, BTN_ABSENCE, BTN_ABSENCE_OLD,
     BTN_ABS_REPORT, BTN_ABS_VACATION, BTN_MENU, BTN_BROADCAST,
-    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_WA, BTN_DIGEST, BTN_ASANA, BTN_ASANA_OLD, BTN_HELP, BTN_LANG, BTN_CANCEL,
+    BTN_REFRESH, BTN_BALANCE, BTN_MGMT, BTN_WA, BTN_DIGEST, BTN_ASANA, BTN_ASANA_OLD, BTN_SCENARIO, BTN_HELP, BTN_LANG, BTN_CANCEL,
 }
 
 # callback_data для подтверждения рассылки
@@ -57,6 +59,7 @@ _mgmt_ids: set[int] = set()
 _wa_ids: set[int] = set()
 _digest_ids: set[int] = set()
 _asana_ids: set[int] = set()
+_scenario_ids: set[int] = set()
 
 
 def set_mgmt_ids(ids) -> None:
@@ -81,6 +84,20 @@ def set_asana_ids(ids) -> None:
     """Кому видна кнопка «✅ Asana: задачи» (сотрудники из списка, руководители; админ — всегда)."""
     _asana_ids.clear()
     _asana_ids.update(int(i) for i in ids)
+
+
+def set_scenario_ids(ids) -> None:
+    """Кому видна кнопка «🎬 Сценарий ролика» (маркетинг, Иван; админ — всегда)."""
+    _scenario_ids.clear()
+    _scenario_ids.update(int(i) for i in ids)
+
+
+def scenario_menu() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=BTN_SCENARIO_EXIT)]],
+        resize_keyboard=True,
+        input_field_placeholder="Расскажите про ролик — текстом или голосом",
+    )
 
 
 def asana_chat_menu() -> ReplyKeyboardMarkup:
@@ -121,6 +138,8 @@ def main_menu(is_admin: bool = False) -> ReplyKeyboardMarkup:
         rows.append([KeyboardButton(text=BTN_DIGEST)])
     if is_admin or current_user_id.get() in _asana_ids:
         rows.append([KeyboardButton(text=BTN_ASANA)])
+    if is_admin or current_user_id.get() in _scenario_ids:
+        rows.append([KeyboardButton(text=BTN_SCENARIO)])
     if is_admin:
         rows.append([KeyboardButton(text=BTN_BROADCAST)])
         rows.append([KeyboardButton(text=BTN_REFRESH)])

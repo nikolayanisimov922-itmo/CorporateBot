@@ -21,3 +21,8 @@ env/
 # ОС
 .DS_Store
 Thumbs.db
+
+# Генератор сценариев: ключи Google Диска bot@ и расшифровки чата — только на Mac mini
+content_kb/tools/client_secret.json
+content_kb/tools/token.json
+content_kb/transcripts/

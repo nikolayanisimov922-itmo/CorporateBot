@@ -307,12 +307,31 @@ VACATION_SHEET_ID=1524Y5YhQJX7YZxnZY9bISVXGcxRqNO9KYnvHwBcHLSE        # ЗЕРК
     Отчёт: статус + кратко + что сделано + что мешает/риски + дальнейшие действия (без
     любого пункта — Claude переспрашивает). Удаления и архива нет. Новое сообщение отменяет
     неподтверждённое. Выход — «⬅️ Выйти из Asana» или кнопка меню.
-12. **📢 Рассылка** (админ) — общая (авто RU+EN) и пресеты ПМ/комплектаторы.
-13. **🔄 Обновить базу** (админ). **💰 Баланс** (админ) — бот считает траты Claude от
+12. **🎬 Сценарий ролика** (`app/scenario_kb.py`, `scenario_drive.py`, `scenario_engine.py`,
+    `app/handlers/scenario.py`; ТЗ и база — `content_kb/README.md`, план — PDF Ника 15.12).
+    Доступ: SCENARIO_ALLOWED_IDS (по умолчанию Андрей Круглов 14141002, Иван 388030123) + админ;
+    @Natali_ua и @omozhett добавить, когда будут ID. Диалог: текст/голос → 01_parse → паспорт
+    проекта с Google Диска (bot@: content_kb/tools/token.json + client_secret.json, НЕ в git;
+    папки Personal data/Checks/Estimates/Source files не читаем) → 03_clarify (+ наводящие
+    вопросы о пропущенном) с кнопками аккаунт/цель/подача/акценты → «Создать» → 07_trends
+    (веб-поиск Claude, только viral) → 04_generate → 05_check (до 2 кругов переписывания) →
+    3 варианта отдельными сообщениями → «✏️ Внести правки» (06_edit, меняется только просимое;
+    обычный текст после выдачи = правка всех), «🔥 Сделать виральнее», «🔄 Переделать вариант».
+    Google Документы НЕ сохраняем (решение Николая). Модель SCENARIO_MODEL=claude-opus-5-5,
+    effort high на генерации; база знаний (brand/rules/facts/style/performance/competitors)
+    — кэшируемый блок system. Паспорта — data/content/projects/NNN.md(+json с отпечатком
+    файлов Диска: изменились — пересобираем), история — data/content/history/.
+    На Mac mini нужно: `brew install poppler`, `pip install google-api-python-client pillow
+    pillow-heif`. Голос — тот же faster-whisper, что в боте. Расшифровка чата «Продакшн» —
+    разово `content_kb/tools/transcribe_chat_export.py`; выжимку установок Ивана положить в
+    `content_kb/transcripts/ivan_guidelines.md` — бот подхватит сам. Теории Андрея в базе
+    пока НЕТ — добавить отдельным md в content_kb/ и в CORE_FILES.
+13. **📢 Рассылка** (админ) — общая (авто RU+EN) и пресеты ПМ/комплектаторы.
+14. **🔄 Обновить базу** (админ). **💰 Баланс** (админ) — бот считает траты Claude от
    введённой суммы; предупреждение при остатке < $2, тревога при ошибке оплаты;
    напоминание об оплате Hetzner 1-го числа. Баланс вводить заново после пополнения
    (console.anthropic.com → Billing).
-14. **ℹ️ Помощь**, 🌐 English/Русский.
+15. **ℹ️ Помощь**, 🌐 English/Русский.
 
 ## 8. Грабли и решения (важно)
 - **Google Workspace компании запрещает делиться файлами общего диска с внешней почтой

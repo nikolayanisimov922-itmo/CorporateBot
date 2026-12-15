@@ -96,6 +96,11 @@ class Config:
     digest_model: str = "claude-sonnet-5-5"
     digest_start: object = None  # дата первой рассылки (раньше — только /digest_test)
     mgmt_projects_usa_sheet_id: str = ""  # «USA_Мастер-таблица_2026»
+    # «🎬 Сценарий ролика» (app/scenario_*.py, база знаний content_kb/).
+    scenario_ids: list = field(default_factory=list)
+    scenario_model: str = "claude-opus-5-5"
+    scenario_web_search_tool: str = "web_search_20250305"
+    scenario_google_token: str = "content_kb/tools/token.json"  # ключ Google Диска bot@ (не в git)
     # Таблица отпусков (HR) — для «🌴 Мой отпуск». Боту — доступ «Читатель».
     vacation_sheet_id: str = ""
     # Модель для «💬 Спросить»; пусто — та же, что у всего бота.
@@ -221,6 +226,11 @@ def load_config() -> Config:
         digest_model=_get("DIGEST_MODEL") or "claude-sonnet-5-5",
         digest_start=_date(_get("DIGEST_START_DATE") or DIGEST_DEFAULT_START),
         mgmt_projects_usa_sheet_id=_get("MGMT_PROJECTS_USA_SHEET_ID") or USA_MASTER_DEFAULT_SHEET,
+        # Андрей Круглов, Иван (+ админ всегда). Натали и @omozhett добавить, когда будут ID.
+        scenario_ids=_ids(_get("SCENARIO_ALLOWED_IDS") or "14141002,388030123"),
+        scenario_model=_get("SCENARIO_MODEL") or "claude-opus-5-5",
+        scenario_web_search_tool=_get("SCENARIO_WEB_SEARCH_TOOL") or "web_search_20250305",
+        scenario_google_token=_get("SCENARIO_GOOGLE_TOKEN") or "content_kb/tools/token.json",
         wa_monitor_ids=_ids(_get("WA_MONITOR_ALLOWED_IDS") or WA_MONITOR_DEFAULT_IDS),
         mgmt_model=_get("MGMT_MODEL"),
         vacation_sheet_id=_get("VACATION_SHEET_ID"),

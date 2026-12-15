@@ -20,3 +20,8 @@ google-auth>=2.0.0
 faster-whisper>=1.0.0
 # av 19+ убрал параметр metadata_errors, которым пользуется faster-whisper → голосовые падают
 av>=11,<19
+
+# «🎬 Сценарий ролика»: Google Диск под bot@ и картинки (HEIC). На Mac mini также: brew install poppler
+google-api-python-client>=2.100
+pillow>=10.0
+pillow-heif>=0.16

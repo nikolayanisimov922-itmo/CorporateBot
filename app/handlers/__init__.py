@@ -15,6 +15,7 @@ from app.handlers import (
     meetings,
     menu,
     reimburse,
+    scenario,
     vacation,
     wa_monitor,
 )
@@ -38,5 +39,6 @@ def setup_routers() -> Router:
     router.include_router(wa_monitor.router)
     router.include_router(digest.router)
     router.include_router(asana_assistant.router)
+    router.include_router(scenario.router)
     router.include_router(menu.router)
     return router

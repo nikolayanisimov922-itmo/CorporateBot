@@ -161,6 +161,7 @@ async def main() -> None:
     keyboards.set_digest_ids(r.user_id for r in DIGEST_RECIPIENTS)
     from app.asana_assistant import MANAGERS as ASANA_MANAGERS, PEOPLE as ASANA_PEOPLE
 
+    keyboards.set_scenario_ids(config.scenario_ids)
     keyboards.set_asana_ids([p.tg_id for p in ASANA_PEOPLE if p.tg_id] + list(ASANA_MANAGERS))
     expense_store = ExpenseStore()
     logging.info("Реестр пользователей: %d чел.", users.count())

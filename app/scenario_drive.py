@@ -108,6 +108,61 @@ def find_project_root(svc, number: str) -> dict | None:
             return None
 
 
+ROOT_RE = re.compile(r"^((?:US)?\d{2,4})(?:\s|·|$)", re.IGNORECASE)
+STOP = {"the", "and", "villa", "unit", "apt", "apartment", "dubai", "tower", "проект", "project", "ролик"}
+
+
+def normalize_number(raw) -> str | None:
+    """«343», «343-02», «проект 343», «US 112», «us112-02» → «343» / «US112». Иначе None."""
+    m = re.search(r"(US)?\s*(\d{2,4})", str(raw or ""), re.IGNORECASE)
+    if not m:
+        return None
+    return ("US" if m.group(1) else "") + m.group(2)
+
+
+def root_number(root: dict) -> str:
+    m = ROOT_RE.match(root["name"].strip())
+    return m.group(1).upper() if m else root["id"]
+
+
+def _search_folders(svc, word: str) -> list[dict]:
+    word = word.replace("'", "\\'")
+    q = f"mimeType='{FOLDER}' and name contains '{word}' and trashed=false"
+    out, page = [], None
+    while True:
+        res = svc.files().list(q=q, corpora="allDrives", includeItemsFromAllDrives=True, supportsAllDrives=True,
+                               fields="nextPageToken, files(id,name,modifiedTime)", pageSize=100,
+                               pageToken=page).execute()
+        out += res.get("files", [])
+        page = res.get("nextPageToken")
+        if not page or len(out) > 400:
+            return out
+
+
+def find_projects(svc, number: str | None = None, hint: str | None = None) -> list[dict]:
+    """Корневые папки проектов по номеру ИЛИ по куску названия («Lakeside Cafe», «Valencia»).
+
+    По номеру — ровно одна папка «NNN · …». По названию — все корневые папки, где есть
+    все значимые слова подсказки (без учёта регистра); несколько — человек выберет кнопкой.
+    """
+    num = normalize_number(number)
+    if num:
+        root = find_project_root(svc, num)
+        if root:
+            return [root]
+    words = [w for w in re.findall(r"[\wÀ-ÿА-Яа-яЁё'-]+", (hint or "").casefold()) if len(w) > 1]
+    key = [w for w in words if w not in STOP] or words
+    if not key:
+        return []
+    longest = max(key, key=len)
+    found = {}
+    for f in _search_folders(svc, longest):
+        name = f["name"].strip()
+        if ROOT_RE.match(name) and all(w in name.casefold() for w in key):
+            found[f["id"]] = f
+    return sorted(found.values(), key=lambda f: f["name"])[:8]
+
+
 def download(svc, fid: str, path: pathlib.Path) -> None:
     from googleapiclient.http import MediaIoBaseDownload
 
@@ -224,11 +279,8 @@ class Materials:
         return line
 
 
-def fingerprint(svc, number: str) -> tuple[dict | None, dict]:
-    """Быстрая проверка без скачивания: корень проекта и {id: modifiedTime} нужных папок."""
-    root = find_project_root(svc, number)
-    if not root:
-        return None, {}
+def fingerprint(svc, root: dict) -> dict:
+    """Быстрая проверка без скачивания: {id: modifiedTime} нужных папок проекта."""
     fp: dict = {}
 
     def walk(folder, depth=0):
@@ -243,15 +295,12 @@ def fingerprint(svc, number: str) -> tuple[dict | None, dict]:
         sub = child(svc, root, top)
         if sub:
             walk(sub)
-    return root, fp
+    return fp
 
 
-def collect(svc, number: str, transcriber=None) -> Materials:
+def collect(svc, root: dict, transcriber=None) -> Materials:
     """Скачивает и готовит материалы для паспорта. Временные файлы — data/content/tmp/<номер>."""
-    root = find_project_root(svc, number)
-    if not root:
-        raise DriveError(f"папка проекта {number} не найдена на Диске")
-    m = Materials(number.upper(), root)
+    m = Materials(root_number(root), root)
     work = WORK / m.number
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, exist_ok=True)

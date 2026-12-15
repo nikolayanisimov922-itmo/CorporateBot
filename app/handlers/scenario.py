@@ -62,6 +62,8 @@ class Sess:
     passport: str | None = None
     meta: dict = field(default_factory=dict)
     suggestions: list[str] = field(default_factory=list)
+    candidates: list[dict] = field(default_factory=list)  # найдено несколько проектов — ждём выбора
+    project_key: str | None = None  # номер проекта, по которому загружен паспорт
     chosen: set[int] = field(default_factory=set)
     variants: list[str] = field(default_factory=list)
     trends: str | None = None
@@ -167,13 +169,52 @@ async def _understand(message: Message, s: Sess, text: str, config, knowledge, t
     eng = _engine(config, knowledge)
     status = Status(message)
     await status("⏳ Разбираю запрос…")
-    prev_project = s.request.get("project_number")
+    prev = (s.request.get("project_number"), s.request.get("project_hint"))
     s.request = await eng.parse(text, s.request or None)
-    number = (s.request.get("project_number") or "").strip() or None
-    if number and str(number).lower() != "null" and (number != prev_project or s.passport is None):
-        await _load_passport(str(number), s, status, config, eng, transcriber)
+    number = drive.normalize_number(s.request.get("project_number"))
+    hint = s.request.get("project_hint")
+    hint = hint if hint and str(hint).lower() != "null" else None
+    if (number or hint) and ((number, hint) != prev or s.passport is None):
+        found = await _find(number, hint, s, status, config)
+        if found is None:
+            return  # показали кнопки выбора проекта — ждём нажатия
+        if found:
+            await _load_passport(found, s, status, config, eng, transcriber)
+    await _clarify(message, s, status, eng, text, message.from_user.id)
+
+
+async def _find(number, hint, s: Sess, status: Status, config) -> dict | None | bool:
+    """Папка проекта: dict — найдена; False — не нашли; None — несколько, показали выбор."""
+    await status("📂 Ищу проект на Google Диске…")
+    try:
+        roots = await asyncio.to_thread(lambda: drive.find_projects(drive.service(config.scenario_google_token),
+                                                                    number, hint))
+    except Exception as err:  # noqa: BLE001
+        logging.exception("Сценарии: Google Диск недоступен")
+        s.passport, s.meta = None, {"error": f"Google Диск недоступен: {err}"}
+        return False
+    if not roots:
+        what = f"с номером {number}" if number else f"со словами «{hint}» в названии"
+        s.passport, s.meta = None, {"error": f"Проект {what} на Диске не найден. Назовите номер проекта "
+                                              f"или другой кусок названия."}
+        return False
+    if len(roots) == 1:
+        return roots[0]
+    s.candidates = roots
+    await status("Нашёл несколько подходящих проектов — какой нужен?")
+    if status.msg:
+        try:
+            await status.msg.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text=r["name"][:60], callback_data=f"{CB}:pj:{i}")]
+                for i, r in enumerate(roots)]))
+        except TelegramBadRequest:
+            pass
+    return None
+
+
+async def _clarify(message: Message, s: Sess, status: Status, eng: Engine, text: str, user_id: int) -> None:
     if s.history is None:
-        s.history = skb.History(message.from_user.id, s.request.get("project_number"))
+        s.history = skb.History(user_id, s.request.get("project_number"))
     s.history.add("request", text=text, parsed=s.request)
     await status("💡 Готовлю уточнения…")
     res = await eng.clarify(s.request, s.passport)
@@ -189,17 +230,16 @@ async def _understand(message: Message, s: Sess, text: str, config, knowledge, t
     await _send_plain(message, msg, _choice_kb(s))
 
 
-async def _load_passport(number: str, s: Sess, status: Status, config, eng: Engine, transcriber) -> None:
-    await status(f"📂 Ищу проект {number} на Google Диске…")
+async def _load_passport(root: dict, s: Sess, status: Status, config, eng: Engine, transcriber) -> None:
+    number = drive.root_number(root)
+    s.request["project_number"] = number  # дальше — история, хуки, паспорт — по номеру папки
+    s.project_key = number
     token = config.scenario_google_token
     try:
-        root, fp = await asyncio.to_thread(lambda: drive.fingerprint(drive.service(token), number))
+        fp = await asyncio.to_thread(lambda: drive.fingerprint(drive.service(token), root))
     except Exception as err:  # noqa: BLE001
         logging.exception("Сценарии: Google Диск недоступен")
         s.passport, s.meta = None, {"error": f"Google Диск недоступен: {err}"}
-        return
-    if not root:
-        s.passport, s.meta = None, {"error": f"Папка проекта {number} на Диске не найдена — уточните номер."}
         return
     cached, meta = skb.load_passport(number)
     if cached and meta.get("fingerprint") == fp:
@@ -207,7 +247,7 @@ async def _load_passport(number: str, s: Sess, status: Status, config, eng: Engi
         return
     await status(f"📂 Читаю проект {number} на Диске: бриф, альбом, рендеры, фото. Это займёт несколько минут…")
     try:
-        materials = await asyncio.to_thread(lambda: drive.collect(drive.service(token), number, transcriber))
+        materials = await asyncio.to_thread(lambda: drive.collect(drive.service(token), root, transcriber))
         await status("🧾 Собираю паспорт проекта…")
         passport = await eng.passport(materials)
         meta = {"fingerprint": fp, "flags": materials.flags, "root": root["name"],
@@ -246,6 +286,35 @@ def _choice_kb(s: Sess) -> InlineKeyboardMarkup:
                                           callback_data=f"{CB}:x:{i}")])
     rows.append([InlineKeyboardButton(text="🎬 Создать сценарии", callback_data=f"{CB}:go")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.callback_query(F.data.startswith(f"{CB}:pj:"))
+async def on_pick_project(callback: CallbackQuery, config, knowledge, transcriber) -> None:
+    """Выбор проекта, если по куску названия нашлось несколько."""
+    s = _sessions.get(callback.from_user.id)
+    i = int(callback.data.rsplit(":", 1)[1])
+    if s is None or i >= len(s.candidates) or s.busy:
+        await callback.answer("Начните заново: «🎬 Сценарий ролика»", show_alert=True)
+        return
+    await callback.answer()
+    root = s.candidates[i]
+    s.candidates = []
+    s.busy = True
+    try:
+        try:
+            await callback.message.edit_text(f"✅ Проект: {root['name']}")
+        except TelegramBadRequest:
+            pass
+        eng = _engine(config, knowledge)
+        status = Status(callback.message)
+        await _load_passport(root, s, status, config, eng, transcriber)
+        await _clarify(callback.message, s, status, eng, f"[выбран проект {root['name']}]", callback.from_user.id)
+    except Exception as err:  # noqa: BLE001
+        logging.exception("Сценарии: ошибка после выбора проекта")
+        await callback.message.answer("😕 Не получилось — попробуйте ещё раз.")
+        await alert_admin(callback.bot, config, "⚠️ Сценарии: " + html.escape(describe_error(err)))
+    finally:
+        s.busy = False
 
 
 @router.callback_query(F.data.regexp(rf"^{CB}:(a|g|t|x):"))

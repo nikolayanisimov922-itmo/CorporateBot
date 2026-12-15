@@ -319,6 +319,9 @@ VACATION_SHEET_ID=1524Y5YhQJX7YZxnZY9bISVXGcxRqNO9KYnvHwBcHLSE        # ЗЕРК
     (веб-поиск Claude, только viral) → 04_generate → 05_check (до 2 кругов переписывания) →
     3 варианта отдельными сообщениями → «✏️ Внести правки» (06_edit, меняется только просимое;
     обычный текст после выдачи = правка всех), «🔥 Сделать виральнее», «🔄 Переделать вариант».
+    Проект называют ЛИБО номером («343», «343-02», «US 112» → основа номера), ЛИБО куском
+    названия («Lakeside Cafe») — 01_parse даёт project_number или project_hint; find_projects ищет
+    корневые папки «NNN · …» (корень = после номера пробел/«·», не «-0N»); несколько — кнопки выбора.
     Google Документы НЕ сохраняем (решение Николая). Модель SCENARIO_MODEL=claude-opus-5-5,
     effort high на генерации; база знаний (brand/rules/facts/style/performance/competitors)
     — кэшируемый блок system. Паспорта — data/content/projects/NNN.md(+json с отпечатком

@@ -312,7 +312,7 @@ VACATION_SHEET_ID=1524Y5YhQJX7YZxnZY9bISVXGcxRqNO9KYnvHwBcHLSE        # ЗЕРК
 12. **🎬 Сценарий ролика** (`app/scenario_kb.py`, `scenario_drive.py`, `scenario_engine.py`,
     `app/handlers/scenario.py`; ТЗ и база — `content_kb/README.md`, план — PDF Ника 15.12).
     Доступ: SCENARIO_ALLOWED_IDS (по умолчанию Андрей Круглов 14141002, Иван 388030123,
-    Ольга @omozhett 1102883850) + админ; @Natali_ua добавить, когда будет ID. Диалог: текст/голос → 01_parse → паспорт
+    Ольга @omozhett 1102883850, Наталья @Natali_ua 459216536) + админ. Диалог: текст/голос → 01_parse → паспорт
     проекта с Google Диска (bot@: content_kb/tools/token.json + client_secret.json, НЕ в git;
     папки Personal data/Checks/Estimates/Source files не читаем) → 03_clarify (+ наводящие
     вопросы о пропущенном) с кнопками аккаунт/цель/подача/акценты → «Создать» → 07_trends

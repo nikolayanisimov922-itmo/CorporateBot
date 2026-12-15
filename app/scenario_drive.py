@@ -87,16 +87,25 @@ def child(svc, parent: dict | None, contains: str) -> dict | None:
 
 
 def find_project_root(svc, number: str) -> dict | None:
-    """Корневая папка «NNN · адрес» (для США «USNNN · …»), а не вложенная «NNN-02 Design»."""
+    """Корневая папка «NNN · адрес» (для США «USNNN · …»), а не вложенная «NNN-02 Design».
+
+    Отличаем по символу сразу после номера: у корня — пробел или «·», у вложенной — «-0N».
+    Слово «Design» в названии корня бывает (343 · … Dubai Design Resource Centre), его не смотрим.
+    """
     number = number.strip().upper()
     q = f"mimeType='{FOLDER}' and name contains '{number}' and trashed=false"
-    res = svc.files().list(q=q, corpora="allDrives", includeItemsFromAllDrives=True,
-                           supportsAllDrives=True, fields="files(id,name,modifiedTime)", pageSize=50).execute()
-    for f in res.get("files", []):
-        name = f["name"].strip()
-        if re.match(rf"^{re.escape(number)}(\s|·|$)", name, re.IGNORECASE) and "design" not in name.casefold():
-            return f
-    return None
+    pattern = re.compile(rf"^{re.escape(number)}(\s|·|$)", re.IGNORECASE)
+    page = None
+    while True:
+        res = svc.files().list(q=q, corpora="allDrives", includeItemsFromAllDrives=True, supportsAllDrives=True,
+                               fields="nextPageToken, files(id,name,modifiedTime)", pageSize=100,
+                               pageToken=page).execute()
+        for f in res.get("files", []):
+            if pattern.match(f["name"].strip()):
+                return f
+        page = res.get("nextPageToken")
+        if not page:
+            return None
 
 
 def download(svc, fid: str, path: pathlib.Path) -> None:

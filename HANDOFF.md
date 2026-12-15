@@ -325,7 +325,7 @@ VACATION_SHEET_ID=1524Y5YhQJX7YZxnZY9bISVXGcxRqNO9KYnvHwBcHLSE        # ЗЕРК
     pillow-heif`. Голос — тот же faster-whisper, что в боте. Расшифровка чата «Продакшн» —
     разово `content_kb/tools/transcribe_chat_export.py`; выжимку установок Ивана положить в
     `content_kb/transcripts/ivan_guidelines.md` — бот подхватит сам. Теории Андрея в базе
-    пока НЕТ — добавить отдельным md в content_kb/ и в CORE_FILES.
+    — content_kb/andrey_principles.md (дословно, в CORE_FILES); из него же выведены brand/rules.
 13. **📢 Рассылка** (админ) — общая (авто RU+EN) и пресеты ПМ/комплектаторы.
 14. **🔄 Обновить базу** (админ). **💰 Баланс** (админ) — бот считает траты Claude от
    введённой суммы; предупреждение при остатке < $2, тревога при ошибке оплаты;

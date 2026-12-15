@@ -17,7 +17,8 @@ DATA = pathlib.Path("data") / "content"
 PROJECTS = DATA / "projects"
 HISTORY = DATA / "history"
 
-CORE_FILES = ["brand.md", "rules.md", "facts.md", "style.md", "performance.md", "competitors.md"]
+CORE_FILES = ["brand.md", "andrey_principles.md", "rules.md", "facts.md", "style.md", "performance.md",
+              "competitors.md"]
 
 
 def read(name: str) -> str:

@@ -15,6 +15,7 @@ USERS_FILE = pathlib.Path("data") / "users.json"
 class UserRegistry:
     def __init__(self) -> None:
         self._users: dict[str, dict] = {}
+        self._blocked: set[int] = set()  # удалённые админом: бот их не запоминает и не отвечает им
         self._load()
 
     def _load(self) -> None:
@@ -22,18 +23,21 @@ class UserRegistry:
             try:
                 data = json.loads(USERS_FILE.read_text(encoding="utf-8"))
                 self._users = data.get("users", {})
+                self._blocked = {int(x) for x in data.get("blocked", [])}
             except (json.JSONDecodeError, OSError):
                 self._users = {}
 
     def _save(self) -> None:
         USERS_FILE.parent.mkdir(exist_ok=True)
         USERS_FILE.write_text(
-            json.dumps({"users": self._users}, ensure_ascii=False, indent=2),
+            json.dumps({"users": self._users, "blocked": sorted(self._blocked)}, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
 
     def add(self, user_id: int, name: str = "", username: str = "") -> None:
         """Запоминает пользователя (или обновляет имя, если менялось)."""
+        if user_id in self._blocked:
+            return
         key = str(user_id)
         existing = self._users.get(key)
         if existing is None:
@@ -48,6 +52,26 @@ class UserRegistry:
             existing["name"] = name
             existing["username"] = username
             self._save()
+
+    def block(self, user_id: int) -> dict | None:
+        """Удалить из бота: убрать из списка (рассылки, уведомления) и больше не отвечать."""
+        entry = self._users.pop(str(user_id), None)
+        self._blocked.add(int(user_id))
+        self._save()
+        return entry
+
+    def unblock(self, user_id: int) -> bool:
+        if int(user_id) not in self._blocked:
+            return False
+        self._blocked.discard(int(user_id))
+        self._save()
+        return True
+
+    def is_blocked(self, user_id: int) -> bool:
+        return user_id in self._blocked
+
+    def blocked(self) -> list[int]:
+        return sorted(self._blocked)
 
     def get_lang(self, user_id: int) -> str:
         return self._users.get(str(user_id), {}).get("lang", "ru")

@@ -241,7 +241,10 @@ async def list_users(message: Message, config: Config, users: UserRegistry) -> N
         f"<code>{uid}</code> · {'@' + e(un) if un else '—'} · {e(name or '—')}"
         for uid, name, un in rows
     ]
-    lines += ["", "Кого нет в списке — пусть нажмёт /start в боте."]
+    lines += ["", "Кого нет в списке — пусть нажмёт /start в боте.",
+              "Удалить постороннего: <code>/user_remove ID</code> (можно несколько через пробел)."]
+    if users.blocked():
+        lines.append(f"Удалено и заблокировано: {len(users.blocked())} — /user_unblock ID вернёт доступ.")
     chunk = ""
     for line in lines:
         if len(chunk) + len(line) + 1 > 4000:
@@ -250,3 +253,36 @@ async def list_users(message: Message, config: Config, users: UserRegistry) -> N
         chunk += line + "\n"
     if chunk.strip():
         await message.answer(chunk)
+
+
+@router.message(Command("user_remove"))
+async def user_remove(message: Message, config: Config, users: UserRegistry) -> None:
+    """Админ: /user_remove ID [ID…] — убрать человека из бота (рассылки, уведомления) и не отвечать ему."""
+    if not config.is_admin(message.from_user.id):
+        return
+    ids = [int(x) for x in (message.text or "").split()[1:] if x.lstrip("-").isdigit()]
+    if not ids:
+        await message.answer("Формат: <code>/user_remove 123456789</code> (ID из /users, можно несколько через пробел)")
+        return
+    lines = []
+    for uid in ids:
+        if config.is_admin(uid):
+            lines.append(f"⛔ <code>{uid}</code> — это вы, себя удалить нельзя")
+            continue
+        entry = users.block(uid)
+        who = e((entry or {}).get("name") or "") + (f" @{e(entry['username'])}" if entry and entry.get("username") else "")
+        lines.append(f"🗑 <code>{uid}</code> {who or '(не было в списке)'} — удалён и заблокирован")
+    await message.answer("\n".join(lines) + "\n\nВернуть: <code>/user_unblock ID</code>")
+
+
+@router.message(Command("user_unblock"))
+async def user_unblock(message: Message, config: Config, users: UserRegistry) -> None:
+    """Админ: /user_unblock ID — снять блокировку (человек снова сможет нажать /start)."""
+    if not config.is_admin(message.from_user.id):
+        return
+    ids = [int(x) for x in (message.text or "").split()[1:] if x.isdigit()]
+    if not ids:
+        await message.answer("Формат: <code>/user_unblock 123456789</code>")
+        return
+    res = [f"{'✅' if users.unblock(uid) else 'ℹ️'} <code>{uid}</code>" for uid in ids]
+    await message.answer("\n".join(res) + "\n\nЧтобы снова появиться в списке, человеку нужно нажать /start.")

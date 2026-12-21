@@ -40,8 +40,11 @@ class Matching(unittest.TestCase):
         "Полина": "polina", "Полине": "polina", "Polina Zhikhareva": "polina", "Поля": "polina",
         "Аяну": "ayana", "Аяне": "ayana", "Саша": "alexander", "Александру": "alexander",
         "Андрею Круглову": "andrey", "Оля": "olga", "Ольге": "olga", "Ivan": "ivan", "Ивану": "ivan",
-        "Ева": "eva", "Мохаммед": "mohammed", "Алёна": "alena", "Татьяне": "tatiana", "May": "may",
+        "Мохаммед": "mohammed", "Алёна": "alena", "Татьяне": "tatiana", "May": "may",
         "Ilia Sveshnikov": "ilya", "Меерим": "meerim",
+        "Ева Зеленко": "eva_z", "Eva Z.": "eva_z", "Ева З.": "eva_z", "Зеленко": "eva_z",
+        "Ева Мухитдинова": "eva", "Eva M.": "eva", "Еве М.": "eva",
+        "Настя": "anastasia", "Анастасии Тен": "anastasia", "Коля": "nikolay", "Николаю": "nikolay",
     }
 
     def test_known_names(self):
@@ -54,11 +57,20 @@ class Matching(unittest.TestCase):
         for raw in ("", "Сана", "подрядчик", "клиент", "все"):
             self.assertIsNone(match_person(raw), raw)
 
+    def test_two_evas_are_ambiguous(self):
+        for raw in ("Ева", "Eva", "Еве"):
+            self.assertEqual(sorted(p.key for p in match_people(raw)), ["eva", "eva_z"], raw)
+            self.assertIsNone(match_person(raw))
+
     def test_aliases_do_not_overlap(self):
+        shared = {"Ева", "Eva"}  # имя двух сотрудниц — различаем по фамилии
         for p in ALL_PEOPLE:
             for a in p.aliases:
                 hits = [x.key for x in match_people(a)]
-                self.assertEqual(hits, [p.key], f"{a}: {hits}")
+                if a in shared:
+                    self.assertIn(p.key, hits, a)
+                else:
+                    self.assertEqual(hits, [p.key], f"{a}: {hits}")
 
 
 class FakeAsana:
@@ -120,6 +132,8 @@ class PeopleCommand(unittest.TestCase):
         self.assertIn("✅ Полина → Polina Zhikhareva, gid u1", out)
         self.assertIn("✅ Александр → Aleksandr Studinikin", out)  # почта в другом регистре
         self.assertIn("❌ Ольга", out)
+        self.assertIn("— Иван: в Asana не ищем", out)
+        self.assertIn("❌ Анастасия: не найден в Asana (имя «Anastasia Ten»)", out)
         self.assertIn("Полина ← «Polina Tasks» · p1", out)
         self.assertIn("Александр ← «Aleksandr CEO» · p3", out)
         self.assertIn("«Маркетинг — общее» · p4", out)
@@ -146,6 +160,8 @@ class SavedProjects(unittest.TestCase):
         from app.people import ALL_BY_KEY
         want = {"ayana": "1216756685383983", "eva": "1217105774895961", "ilya": "1216446095759966",
                 "polina": "1216747195905674", "tatiana": "1216705931008026",
-                "alexander": "1217548210800947", "andrey": "1220566057398976"}
+                "alexander": "1217548210800947", "andrey": "1220566057398976",
+                "eva_z": "1217115716120081", "anastasia": "1219501443559359",
+                "nikolay": "1216412589682549"}
         got = {k: p.personal_project_gid for k, p in ALL_BY_KEY.items() if p.personal_project_gid}
         self.assertEqual(got, want)

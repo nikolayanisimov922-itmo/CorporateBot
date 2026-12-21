@@ -56,12 +56,16 @@ async def people_report(token: str, ws: str) -> str:
                  f"🔑 Ключ ASANA_TOKEN принадлежит: {html.escape(me.get('name') or '?')} "
                  f"({html.escape(me.get('email') or 'почта скрыта')}), gid {me.get('gid', '?')}", ""]
         for p in ALL_PEOPLE:
-            u = await resolve_person(api, ws, p)
             mark = "" if p.corporate_asana else " · только бот встреч"
+            if not p.asana_name and not p.asana_gid:
+                lines.append(f"— {p.name}: в Asana не ищем (только ставит задачи){mark}")
+                continue
+            u = await resolve_person(api, ws, p)
             if u:
                 lines.append(f"✅ {p.name} → {html.escape(u.get('name') or '')}, gid {u['gid']}{mark}")
             else:
-                lines.append(f"❌ {p.name}: не найден в Asana (почта {html.escape(p.email)}){mark}")
+                how = f"почта {p.email}" if p.email else f"имя «{p.asana_name}»"
+                lines.append(f"❌ {p.name}: не найден в Asana ({html.escape(how)}){mark}")
 
         lines += ["", "📁 <b>Личные проекты</b>"]
         portfolio = await find_portfolio(api, ws)

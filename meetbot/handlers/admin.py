@@ -11,6 +11,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
 from meetbot.access import IsAdmin
+from meetbot.handlers.tldv_sample import cmd_tldv_sample
 from meetbot.people_check import people_report, split_message
 from meetbot.config import MANAGERS, ROOT, MeetConfig
 from meetbot.timeutil import DUBAI, now_dubai
@@ -81,7 +82,8 @@ async def admin_start(message: Message) -> None:
     await message.answer(
         "Это бот встреч Ивана и Александра. Вам он присылает только сообщения об ошибках.\n"
         "/status — проверить, что бот работает\n"
-        "/people — сверить справочник сотрудников с Asana и найти личные проекты"
+        "/people — сверить справочник сотрудников с Asana и найти личные проекты\n"
+        "/tldv_sample — образцы ответов tl;dv без личных данных"
     )
 
 
@@ -91,5 +93,6 @@ def build_router() -> Router:
     router.message.filter(IsAdmin())  # весь раздел — только для админа
     router.message.register(cmd_status, Command("status"))
     router.message.register(cmd_people, Command("people"))
+    router.message.register(cmd_tldv_sample, Command("tldv_sample"))
     router.message.register(admin_start, CommandStart())
     return router

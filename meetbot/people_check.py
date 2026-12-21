@@ -65,7 +65,10 @@ async def people_report(token: str, ws: str) -> str:
                 lines.append(f"✅ {p.name} → {html.escape(u.get('name') or '')}, gid {u['gid']}{mark}")
             else:
                 how = f"почта {p.email}" if p.email else f"имя «{p.asana_name}»"
-                lines.append(f"❌ {p.name}: не найден в Asana ({html.escape(how)}){mark}")
+                first = (p.asana_name or p.name_en).split()[0].casefold()[:4]
+                similar = [u.get("name") or "" for u in us if first in (u.get("name") or "").casefold()]
+                hint = f"; похожие: {', '.join(similar[:5])}" if similar else ""
+                lines.append(f"❌ {p.name}: не найден в Asana ({html.escape(how + hint)}){mark}")
 
         lines += ["", "📁 <b>Личные проекты</b>"]
         portfolio = await find_portfolio(api, ws)

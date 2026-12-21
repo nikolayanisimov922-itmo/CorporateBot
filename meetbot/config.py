@@ -64,6 +64,7 @@ class MeetConfig:
     asana_workspace: str = "1208101192601755"
     corporate_bot_token: str = ""  # для напоминаний сотрудникам через @IODesignbot
     tldv_api_key: str = ""
+    tldv_base_url: str = "https://pasta.tldv.io"
     drive_folder_id: str = ""      # папка Google Drive для транскриптов
     google_token_file: str = ""    # OAuth-токен служебной почты bot@ (Drive, Docs, Calendar)
     db_path: str = ""
@@ -109,6 +110,7 @@ def load_config(env_file: Path | None = None) -> MeetConfig:
         asana_workspace=_get("ASANA_WORKSPACE") or "1208101192601755",
         corporate_bot_token=_get("CORPORATE_BOT_TOKEN") or _get("BOT_TOKEN"),
         tldv_api_key=_get("TLDV_API_KEY"),
+        tldv_base_url=_get("TLDV_BASE_URL") or "https://pasta.tldv.io",
         drive_folder_id=_get("MEETBOT_DRIVE_FOLDER_ID"),
         google_token_file=str(ROOT / (_get("MEETBOT_GOOGLE_TOKEN") or "meetbot/google_token.json")),
         db_path=str(ROOT / (_get("MEETBOT_DB") or "data/meetbot.db")),

@@ -61,6 +61,7 @@ class MeetConfig:
     admin_id: int                  # Николай: только ошибки и /status
     anthropic_api_key: str = ""
     asana_token: str = ""
+    asana_workspace: str = "1208101192601755"
     corporate_bot_token: str = ""  # для напоминаний сотрудникам через @IODesignbot
     tldv_api_key: str = ""
     drive_folder_id: str = ""      # папка Google Drive для транскриптов
@@ -105,6 +106,7 @@ def load_config(env_file: Path | None = None) -> MeetConfig:
         admin_id=_int(_get("MEETBOT_ADMIN_ID") or _get("ADMIN_ID")),
         anthropic_api_key=_get("ANTHROPIC_API_KEY"),
         asana_token=_get("ASANA_TOKEN"),
+        asana_workspace=_get("ASANA_WORKSPACE") or "1208101192601755",
         corporate_bot_token=_get("CORPORATE_BOT_TOKEN") or _get("BOT_TOKEN"),
         tldv_api_key=_get("TLDV_API_KEY"),
         drive_folder_id=_get("MEETBOT_DRIVE_FOLDER_ID"),

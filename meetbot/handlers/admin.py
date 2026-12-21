@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import html
+import logging
 import subprocess
 
 from aiogram import Router
@@ -9,6 +11,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
 from meetbot.access import IsAdmin
+from meetbot.people_check import people_report, split_message
 from meetbot.config import MANAGERS, ROOT, MeetConfig
 from meetbot.timeutil import DUBAI, now_dubai
 
@@ -21,10 +24,12 @@ STARTED_AT = now_dubai()
 def _git_version() -> str:
     try:
         out = subprocess.run(
-            ["git", "log", "-1", "--format=%h %cd", "--date=format:%d.%m %H:%M"],
+            ["git", "log", "-1", "--format=%h %ct"],
             cwd=ROOT, capture_output=True, text=True, timeout=5,
         )
-        return out.stdout.strip() or "?"
+        commit, ts = out.stdout.split()
+        when = dt.datetime.fromtimestamp(int(ts), DUBAI)
+        return f"{commit} от {when:%d.%m %H:%M} (Дубай)"
     except Exception:  # noqa: BLE001
         return "?"
 
@@ -57,10 +62,26 @@ async def cmd_status(message: Message, config: MeetConfig) -> None:
     await message.answer(status_text(config), disable_web_page_preview=True)
 
 
+async def cmd_people(message: Message, config: MeetConfig) -> None:
+    if not config.asana_token:
+        await message.answer("Не задан ASANA_TOKEN — справочник с Asana не сверить.")
+        return
+    await message.answer("🔎 Сверяю справочник с Asana…")
+    try:
+        text = await people_report(config.asana_token, config.asana_workspace)
+    except Exception as err:  # noqa: BLE001
+        logging.exception("/people")
+        await message.answer("❌ Asana: " + html.escape(f"{type(err).__name__}: {err}"[:400]))
+        return
+    for part in split_message(text):
+        await message.answer(part, disable_web_page_preview=True)
+
+
 async def admin_start(message: Message) -> None:
     await message.answer(
         "Это бот встреч Ивана и Александра. Вам он присылает только сообщения об ошибках.\n"
-        "Команда /status — проверить, что бот работает."
+        "/status — проверить, что бот работает\n"
+        "/people — сверить справочник сотрудников с Asana и найти личные проекты"
     )
 
 
@@ -69,5 +90,6 @@ def build_router() -> Router:
     router = Router()
     router.message.filter(IsAdmin())  # весь раздел — только для админа
     router.message.register(cmd_status, Command("status"))
+    router.message.register(cmd_people, Command("people"))
     router.message.register(admin_start, CommandStart())
     return router

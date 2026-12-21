@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 from app.asana_client import AsanaClient, AsanaError
 from app.digest_common import project_number
+from app.people import NAMES_EN, NAMES_GEN, Person, corporate_people  # noqa: F401
 
 STATUS = {"on_track": "В графике", "at_risk": "Под угрозой", "off_track": "Отстаёт",
           "on_hold": "Приостановлен", "complete": "Завершён"}
@@ -37,47 +38,9 @@ def detect_lang(text: str) -> str:
 WEEKDAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 
 
-@dataclass(frozen=True)
-class Person:
-    key: str
-    name: str  # как показываем в боте
-    tg_id: int | None
-    asana_gid: str | None = None
-    asana_name: str = ""  # как ищем в Asana, если gid неизвестен
-    email: str = ""  # почта в профиле Asana — самый надёжный способ найти человека
-
-    @property
-    def name_en(self) -> str:
-        return NAMES_EN.get(self.key, self.name)
-
-    @property
-    def label(self) -> str:
-        """Кнопка: «Владимир / Vladimir» (для May — просто May)."""
-        return self.name if self.name == self.name_en else f"{self.name} / {self.name_en}"
-
-    @property
-    def gen(self) -> str:
-        """Имя в родительном падеже: «по запросу Владимира», «проекты Полины»."""
-        return NAMES_GEN.get(self.key, self.name)
-
-
-PEOPLE = [
-    Person("ansiya", "Ансия", 8994305053, asana_name="Ansiya", email="yerimbetova.a@ivanogienko.work"),
-    Person("alena", "Алена", 778023971, "1208244167441892", "Alena Lykova", email="lykova.a@ivanogienko.work"),
-    Person("alina", "Алина", 424600546, asana_name="Alina Mariasova", email="mariasova.a@ivanogienko.work"),
-    Person("ayana", "Аяна", 955091319, asana_name="Ayana Mukanova", email="mukanova.a@ivanogienko.work"),
-    Person("eva", "Ева", 237635470, asana_name="Eva Muhitdinova", email="muhitdinova.e@ivanogienko.work"),
-    Person("ilya", "Илья", 1407517553, asana_name="Ilia Sveshnikov", email="sveshnikov.i@ivanogienko.work"),
-    Person("may", "May", 5273237456, asana_name="May Magdy", email="magdy.m@ivanogienko.work"),
-    Person("meerim", "Меерим", 439523912, asana_name="Meerim", email="paizidin.m@ivanogienko.work"),
-    Person("mohammed", "Мохамед", 6370846393, "1213805016779162", "Mohammed Baroudi", email="baroudi.m@ivanogienko.work"),
-    Person("omar", "Омар", 7744946171, asana_name="Omar Alrawi", email="alrawi.o@ivanogienko.work"),
-    Person("polina", "Полина", 465909302, asana_name="Polina Zhikhareva", email="zhikhareva.p@ivanogienko.work"),
-    Person("tatiana", "Татьяна", 678564142, "1213526104882513", "Tatiana Bachynska", email="bachynska.t@ivanogienko.work"),
-    Person("vladimir", "Владимир", 744858245, "1213804681118398", "Vladimir Belkanov", email="belkanov.v@ivanogienko.work"),
-]
-NAMES_EN = {'ansiya': 'Ansiya', 'alena': 'Alena', 'alina': 'Alina', 'ayana': 'Ayana', 'eva': 'Eva', 'ilya': 'Ilya', 'may': 'May', 'meerim': 'Meerim', 'mohammed': 'Mohammed', 'omar': 'Omar', 'polina': 'Polina', 'tatiana': 'Tatiana', 'vladimir': 'Vladimir'}
-NAMES_GEN = {'ansiya': 'Ансии', 'alena': 'Алены', 'alina': 'Алины', 'ayana': 'Аяны', 'eva': 'Евы', 'ilya': 'Ильи', 'may': 'May', 'meerim': 'Меерим', 'mohammed': 'Мохамеда', 'omar': 'Омара', 'polina': 'Полины', 'tatiana': 'Татьяны', 'vladimir': 'Владимира'}
+# Справочник сотрудников вынесен в app/people.py (общий с ботом встреч). Здесь — тот же
+# список из 13 человек, что и раньше: руководители и люди только для бота встреч сюда не входят.
+PEOPLE = corporate_people()
 BY_KEY = {p.key: p for p in PEOPLE}
 BY_TG = {p.tg_id: p for p in PEOPLE if p.tg_id}
 # Руководители видят все кнопки и могут работать за любого (плюс админ бота).

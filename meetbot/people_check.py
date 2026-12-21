@@ -51,7 +51,10 @@ def pair_projects(projects: list[dict]) -> tuple[dict[str, list[dict]], list[dic
 async def people_report(token: str, ws: str) -> str:
     async with AsanaClient(token) as api:
         us = await users(api, ws)
-        lines = [f"👥 <b>Справочник сотрудников</b> (в Asana пользователей: {len(us)})", ""]
+        me = await api.get_one("/users/me", {"opt_fields": "name,email"})
+        lines = [f"👥 <b>Справочник сотрудников</b> (в Asana пользователей: {len(us)})",
+                 f"🔑 Ключ ASANA_TOKEN принадлежит: {html.escape(me.get('name') or '?')} "
+                 f"({html.escape(me.get('email') or 'почта скрыта')}), gid {me.get('gid', '?')}", ""]
         for p in ALL_PEOPLE:
             u = await resolve_person(api, ws, p)
             mark = "" if p.corporate_asana else " · только бот встреч"
@@ -76,7 +79,7 @@ async def people_report(token: str, ws: str) -> str:
                 lines.append(f"• {p.name} ← «{html.escape(prs[0]['name'])}» · {prs[0]['gid']}{saved}")
             elif prs:
                 names = "; ".join(f"«{html.escape(x['name'])}» · {x['gid']}" for x in prs)
-                lines.append(f"❓ {p.name} ← несколько: {names}")
+                lines.append(f"❓ {p.name} ← несколько: {names}{saved}")
             else:
                 lines.append(f"— {p.name}: личного проекта нет{saved}")
         if orphans:

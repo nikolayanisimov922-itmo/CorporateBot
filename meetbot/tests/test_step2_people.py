@@ -91,6 +91,8 @@ class FakeAsana:
         raise AssertionError(path)
 
     async def get_one(self, path, params):
+        if path == "/users/me":
+            return {"gid": "u9", "name": "Ivan O.", "email": "ivan@other.example"}
         assert params["resource_type"] == "portfolio"
         return [{"gid": "pf0", "name": "Планерки старые"}, {"gid": "pf1", "name": "Планерки топ-менеджмента"}]
 
@@ -122,6 +124,8 @@ class PeopleCommand(unittest.TestCase):
         self.assertIn("Александр ← «Aleksandr CEO» · p3", out)
         self.assertIn("«Маркетинг — общее» · p4", out)
         self.assertIn("Планерки топ-менеджмента", out)
+        self.assertIn("🔑 Ключ ASANA_TOKEN принадлежит: Ivan O. (ivan@other.example), gid u9", out)
+        self.assertIn("(в справочнике: 1216747195905674)", out)
 
     def test_manager_cannot_use_people(self):
         out = self.feed(IVAN, "/people")
@@ -135,3 +139,13 @@ class PeopleCommand(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SavedProjects(unittest.TestCase):
+    def test_personal_projects_from_people_check(self):
+        from app.people import ALL_BY_KEY
+        want = {"ayana": "1216756685383983", "eva": "1217105774895961", "ilya": "1216446095759966",
+                "polina": "1216747195905674", "tatiana": "1216705931008026",
+                "alexander": "1217548210800947", "andrey": "1220566057398976"}
+        got = {k: p.personal_project_gid for k, p in ALL_BY_KEY.items() if p.personal_project_gid}
+        self.assertEqual(got, want)

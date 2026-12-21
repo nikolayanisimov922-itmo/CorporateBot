@@ -7,7 +7,8 @@
 
 aliases — как человека могут назвать на встрече (для сопоставления исполнителя из
 транскрипта). personal_project_gid — личный проект из портфеля «Планерки
-топ-менеджмента» в Asana (заполняется после проверки командой /people в боте встреч).
+топ-менеджмента» в Asana (сверено командой /people в боте встреч 21.12.2026;
+для Евы — «Eva M. Tasks», в портфеле есть ещё «Eva Z. Tasks»).
 """
 from __future__ import annotations
 
@@ -50,11 +51,14 @@ ALL_PEOPLE: list[Person] = [
     Person("alina", "Алина", 424600546, asana_name="Alina Mariasova", email="mariasova.a@ivanogienko.work",
            aliases=("Алина", "Alina", "Марясова", "Мариасова", "Mariasova")),
     Person("ayana", "Аяна", 955091319, asana_name="Ayana Mukanova", email="mukanova.a@ivanogienko.work",
-           aliases=("Аяна", "Ayana", "Муканова", "Mukanova")),
+           aliases=("Аяна", "Ayana", "Муканова", "Mukanova"),
+           personal_project_gid="1216756685383983"),
     Person("eva", "Ева", 237635470, asana_name="Eva Muhitdinova", email="muhitdinova.e@ivanogienko.work",
-           aliases=("Ева", "Eva", "Мухитдинова", "Muhitdinova")),
+           aliases=("Ева", "Eva", "Мухитдинова", "Muhitdinova"),
+           personal_project_gid="1217105774895961"),
     Person("ilya", "Илья", 1407517553, asana_name="Ilia Sveshnikov", email="sveshnikov.i@ivanogienko.work",
-           aliases=("Илья", "Ilya", "Ilia", "Свешников", "Sveshnikov")),
+           aliases=("Илья", "Ilya", "Ilia", "Свешников", "Sveshnikov"),
+           personal_project_gid="1216446095759966"),
     Person("may", "May", 5273237456, asana_name="May Magdy", email="magdy.m@ivanogienko.work",
            aliases=("May", "Мэй", "Мей", "Magdy", "Магди")),
     Person("meerim", "Меерим", 439523912, asana_name="Meerim", email="paizidin.m@ivanogienko.work",
@@ -65,23 +69,25 @@ ALL_PEOPLE: list[Person] = [
     Person("omar", "Омар", 7744946171, asana_name="Omar Alrawi", email="alrawi.o@ivanogienko.work",
            aliases=("Омар", "Omar", "Alrawi", "Альрави")),
     Person("polina", "Полина", 465909302, asana_name="Polina Zhikhareva", email="zhikhareva.p@ivanogienko.work",
-           aliases=("Полина", "Поля", "Polina", "Жихарева", "Zhikhareva")),
+           aliases=("Полина", "Поля", "Polina", "Жихарева", "Zhikhareva"),
+           personal_project_gid="1216747195905674"),
     Person("tatiana", "Татьяна", 678564142, "1213526104882513", "Tatiana Bachynska",
            email="bachynska.t@ivanogienko.work",
-           aliases=("Татьяна", "Таня", "Tatiana", "Tatyana", "Бачинская", "Bachynska")),
+           aliases=("Татьяна", "Таня", "Tatiana", "Tatyana", "Бачинская", "Bachynska"),
+           personal_project_gid="1216705931008026"),
     Person("vladimir", "Владимир", 744858245, "1213804681118398", "Vladimir Belkanov",
            email="belkanov.v@ivanogienko.work",
            aliases=("Владимир", "Вова", "Володя", "Vladimir", "Белканов", "Belkanov")),
     # --- только для бота встреч -------------------------------------------------------------
     Person("ivan", "Иван", 388030123, asana_name="Ivan Ogienko", email="io@ivanogienko.work",
            aliases=("Иван", "Ваня", "Ivan", "Огиенко", "Ogienko"), corporate_asana=False),
-    Person("alexander", "Александр", 578077332, asana_name="Aleksandr", email="as@ivanogienko.work",
+    Person("alexander", "Александр", 578077332, "1208243843342150", asana_name="Aleksandr Studinikin", email="as@ivanogienko.work",
            aliases=("Александр", "Саша", "Алекс", "Aleksandr", "Alexander", "Sasha", "Студиникин", "Studinikin"),
-           corporate_asana=False),
-    Person("olga", "Ольга", 1102883850, asana_name="Olga Novikova", email="novikova.o@ivanogienko.work",
+           personal_project_gid="1217548210800947", corporate_asana=False),
+    Person("olga", "Ольга", 1102883850, "1213964505585586", asana_name="Olga Novikova", email="novikova.o@ivanogienko.work",
            aliases=("Ольга", "Оля", "Olga", "Новикова", "Novikova"), corporate_asana=False),
-    Person("andrey", "Андрей", 14141002, asana_name="Andrey Kruglov", email="kruglov.a@ivanogienko.work",
-           aliases=("Андрей", "Andrey", "Andrei", "Круглов", "Kruglov"), corporate_asana=False),
+    Person("andrey", "Андрей", 14141002, "1220565076301849", asana_name="Andrey Kruglov", email="kruglov.a@ivanogienko.work",
+           aliases=("Андрей", "Andrey", "Andrei", "Круглов", "Kruglov"), personal_project_gid="1220566057398976", corporate_asana=False),
 ]
 
 NAMES_EN = {'ansiya': 'Ansiya', 'alena': 'Alena', 'alina': 'Alina', 'ayana': 'Ayana', 'eva': 'Eva', 'ilya': 'Ilya', 'may': 'May', 'meerim': 'Meerim', 'mohammed': 'Mohammed', 'omar': 'Omar', 'polina': 'Polina', 'tatiana': 'Tatiana', 'vladimir': 'Vladimir',

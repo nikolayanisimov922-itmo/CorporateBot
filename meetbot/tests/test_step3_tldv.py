@@ -14,6 +14,7 @@ from meetbot.handlers import tldv_sample
 from meetbot.__main__ import build_dispatcher
 from meetbot.retry import ApiError, with_retries
 from meetbot.sample import sanitize
+from meetbot.tests.helpers import make_svc
 from meetbot.tests.test_step1_skeleton import IVAN, NIKOLAY, FakeBot, make_config, msg_update
 from meetbot.tldv import TldvClient
 
@@ -163,7 +164,7 @@ class FakeTldv:
 class SampleCommand(unittest.TestCase):
     def feed(self, uid, text, **cfg):
         bot = FakeBot()
-        dp = build_dispatcher(make_config(**cfg))
+        dp = build_dispatcher(make_config(**cfg), make_svc())
         with mock.patch.object(tldv_sample, "TldvClient", FakeTldv):
             asyncio.run(dp.feed_update(bot, msg_update(uid, text)))
         return bot.sent

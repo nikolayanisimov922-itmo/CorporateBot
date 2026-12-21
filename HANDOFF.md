@@ -341,6 +341,15 @@ VACATION_SHEET_ID=1524Y5YhQJX7YZxnZY9bISVXGcxRqNO9KYnvHwBcHLSE        # ЗЕРК
    (console.anthropic.com → Billing).
 15. **ℹ️ Помощь**, 🌐 English/Русский.
 
+16. **🎧 Бот встреч руководителей (MeetBot)** — ОТДЕЛЬНЫЙ бот, папка `meetbot/`, ТЗ и решения —
+    `docs/MEETBOT_SPEC.md`. Свой токен (`MEETBOT_TOKEN` в `meetbot/.env`), свой pm2-процесс
+    `meetbot` (`pm2 start .venv/bin/python --name meetbot -- -m meetbot`), база `data/meetbot.db`,
+    логи `logs/meetbot.log`. Отвечает только Ивану и Александру; Николаю — ошибки и `/status`,
+    `/people`, `/tldv_sample`, `/google_check`. Общие модули: справочник `app/people.py`
+    (вынесен из asana_assistant; корпоративный бот берёт те же 13 человек), Asana, Claude,
+    `app/billing.py` (учитывает траты бота встреч). Тесты: `python -m unittest discover -s meetbot/tests -t .`
+    После правки общих модулей — `pm2 restart meetbot` и `pm2 restart corporatebot`.
+
 ## 8. Грабли и решения (важно)
 - **Google Workspace компании запрещает делиться файлами общего диска с внешней почтой
   бота** («Аккаунт … не относится к домену Ivan Ogienko»). Решения: файл в «Моём диске»

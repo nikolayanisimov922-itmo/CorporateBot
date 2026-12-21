@@ -11,6 +11,7 @@ from app import asana_assistant
 from app.people import ALL_PEOPLE, corporate_people, match_people, match_person
 from meetbot import people_check
 from meetbot.__main__ import build_dispatcher
+from meetbot.tests.helpers import make_svc
 from meetbot.tests.test_step1_skeleton import IVAN, NIKOLAY, FakeBot, make_config, msg_update
 
 CORPORATE_13 = ["ansiya", "alena", "alina", "ayana", "eva", "ilya", "may", "meerim", "mohammed",
@@ -113,7 +114,7 @@ class PeopleCommand(unittest.TestCase):
     def setUp(self):
         asana_assistant.drop_cache()
         self.bot = FakeBot()
-        self.dp = build_dispatcher(make_config(asana_token="t"))
+        self.dp = build_dispatcher(make_config(asana_token="t"), make_svc())
 
     def feed(self, uid, text):
         self.bot.sent.clear()

@@ -43,7 +43,7 @@ def _uptime(now: dt.datetime) -> str:
     return (f"{d} д " if d else "") + f"{h} ч {m} мин"
 
 
-def status_text(config: MeetConfig) -> str:
+def status_text(config: MeetConfig, svc=None) -> str:
     now = now_dubai()
     lines = [
         "🤖 <b>Бот встреч — статус</b>",
@@ -55,12 +55,43 @@ def status_text(config: MeetConfig) -> str:
     lines += [f"{'✅' if ok else '⬜'} {name}" for name, ok in config.settings_report()]
     lines += ["", "<b>Руководители</b>:"]
     lines += [f"• {m.name} — {m.tg_id}, {m.email}" for m in MANAGERS]
-    lines += ["", "Встречи, tl;dv и Google подключаются на следующих шагах."]
+    if svc is not None:
+        from meetbot.db import parse_iso
+
+        last = parse_iso(svc.db.get_state("last_cycle", "") or "")
+        counts = svc.db.status_counts()
+        names = {"sent": "отправлено", "new": "новые", "waiting_notes": "ждут summary tl;dv",
+                 "skipped": "пропущено", "error": "ошибка"}
+        lines += ["", "<b>Встречи</b>:",
+                  "Последний цикл: " + (f"{last.astimezone(DUBAI):%d.%m %H:%M} (Дубай)" if last else "ещё не было"),
+                  ", ".join(f"{names.get(k, k)}: {v}" for k, v in counts.items()) or "встреч пока нет"]
+        if svc.google is not None:
+            lines.append("Google: " + ("подключён" if svc.google.configured else "нет ключа — вместо Google Doc ссылка tl;dv"))
+        problems = svc.health.summary() if svc.health else []
+        lines += ["", "<b>Сбои</b>: " + ("нет" if not problems else "")] + [f"⚠️ {html.escape(p)}" for p in problems]
+        billing = getattr(svc, "billing", None)
+        if billing is not None:
+            lines.append(f"\nClaude за 30 дней: ≈ ${billing.spent(30):.2f}")
     return "\n".join(lines)
 
 
-async def cmd_status(message: Message, config: MeetConfig) -> None:
-    await message.answer(status_text(config), disable_web_page_preview=True)
+async def cmd_status(message: Message, config: MeetConfig, svc=None) -> None:
+    await message.answer(status_text(config, svc), disable_web_page_preview=True)
+
+
+async def cmd_google_check(message: Message, config: MeetConfig, svc=None) -> None:
+    google = getattr(svc, "google", None)
+    if google is None or not google.configured:
+        await message.answer("Нет файла meetbot/google_token.json — Google не подключён.")
+        return
+    await message.answer("🔎 Проверяю Google…")
+    try:
+        lines = await google.check(config.drive_folder_id)
+    except Exception as err:  # noqa: BLE001
+        logging.exception("/google_check")
+        await message.answer("❌ Google: " + html.escape(f"{type(err).__name__}: {err}"[:400]))
+        return
+    await message.answer("\n".join(lines))
 
 
 async def cmd_people(message: Message, config: MeetConfig) -> None:
@@ -83,7 +114,8 @@ async def admin_start(message: Message) -> None:
         "Это бот встреч Ивана и Александра. Вам он присылает только сообщения об ошибках.\n"
         "/status — проверить, что бот работает\n"
         "/people — сверить справочник сотрудников с Asana и найти личные проекты\n"
-        "/tldv_sample — образцы ответов tl;dv без личных данных"
+        "/tldv_sample — образцы ответов tl;dv без личных данных\n"
+        "/google_check — проверить Календарь и создание Google Docs"
     )
 
 
@@ -94,5 +126,6 @@ def build_router() -> Router:
     router.message.register(cmd_status, Command("status"))
     router.message.register(cmd_people, Command("people"))
     router.message.register(cmd_tldv_sample, Command("tldv_sample"))
+    router.message.register(cmd_google_check, Command("google_check"))
     router.message.register(admin_start, CommandStart())
     return router

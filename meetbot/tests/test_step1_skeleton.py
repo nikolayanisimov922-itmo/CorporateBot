@@ -5,63 +5,27 @@ Telegram подменён: FakeBot собирает всё, что бот «от
 from __future__ import annotations
 
 import asyncio
-import datetime as dt
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from aiogram import Bot
 from aiogram.methods import SendMessage
-from aiogram.types import CallbackQuery, Chat, Message, Update, User
 
 from meetbot.__main__ import build_dispatcher
 from meetbot.config import MeetConfig, load_config
 
-IVAN, ALEXANDER, NIKOLAY, STRANGER = 388030123, 578077332, 6661556626, 111222333
-
-
-class FakeBot(Bot):
-    def __init__(self) -> None:
-        super().__init__(token="42:TEST")
-        self.sent: list = []
-
-    async def __call__(self, method, request_timeout=None):  # noqa: D401
-        self.sent.append(method)
-        return True
-
-
-def make_config(**kw) -> MeetConfig:
-    base = dict(token="1:MEET", admin_id=NIKOLAY,
-                google_token_file="/nonexistent/google_token.json",
-                db_path="/tmp/x.db", log_path="/tmp/x.log")
-    base.update(kw)
-    return MeetConfig(**base)
-
-
-_ids = iter(range(1, 10**6))
-
-
-def msg_update(user_id: int, text: str) -> Update:
-    user = User(id=user_id, is_bot=False, first_name="T")
-    return Update(update_id=next(_ids), message=Message(
-        message_id=next(_ids), date=dt.datetime.now(), text=text,
-        chat=Chat(id=user_id, type="private"), from_user=user,
-    ))
-
-
-def cb_update(user_id: int, data: str) -> Update:
-    user = User(id=user_id, is_bot=False, first_name="T")
-    return Update(update_id=next(_ids), callback_query=CallbackQuery(
-        id=str(next(_ids)), from_user=user, chat_instance="1", data=data,
-    ))
+from meetbot.tests.helpers import (  # noqa: F401 — реэкспорт для других тестов
+    ALEXANDER, IVAN, NIKOLAY, STRANGER, FakeBot, cb_update, make_config, make_svc, msg_update,
+)
 
 
 class SkeletonTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.config = make_config()
-        self.dp = build_dispatcher(self.config)
+        self.config = make_config(asana_token="")
+        self.svc = make_svc(self.config)
+        self.dp = build_dispatcher(self.config, self.svc)
         self.bot = FakeBot()
 
     def feed(self, update: Update) -> list[str]:
@@ -78,11 +42,10 @@ class SkeletonTests(unittest.TestCase):
     def test_alexander_start_and_menu_button(self):
         self.assertIn("Александр", self.feed(msg_update(ALEXANDER, "/start"))[0])
         out = self.feed(msg_update(ALEXANDER, "📝 Поставить задачи"))
-        self.assertIn("в разработке", out[0])
+        self.assertIn("встреч нет", out[0])
 
-    def test_manager_free_text_ru_and_en(self):
-        self.assertIn("Вопросы по встречам", self.feed(msg_update(IVAN, "что решили на планёрке?"))[0])
-        self.assertIn("Questions", self.feed(msg_update(IVAN, "what did we decide?"))[0])
+    def test_manager_free_text_without_ai(self):
+        self.assertIn("ИИ не подключён", self.feed(msg_update(IVAN, "что решили на планёрке?"))[0])
 
     def test_stranger_is_ignored_everywhere(self):
         for text in ("/start", "/status", "📝 Поставить задачи", "привет"):
@@ -95,6 +58,7 @@ class SkeletonTests(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn("статус", out[0])
         self.assertIn("⬜ TLDV_API_KEY", out[0])
+        self.assertIn("Последний цикл: ещё не было", out[0])
         self.assertIn("✅ MEETBOT_TOKEN", out[0])
         self.assertNotIn("1:MEET", out[0])  # токены не показываем
         # /start — пояснение; меню и вопросы админу недоступны
@@ -108,7 +72,7 @@ class SkeletonTests(unittest.TestCase):
         self.assertNotIn("Настройки", out[0])
 
     def test_no_admin_configured(self):
-        dp = build_dispatcher(make_config(admin_id=0))
+        dp = build_dispatcher(make_config(admin_id=0), self.svc)
         self.bot.sent.clear()
         asyncio.run(dp.feed_update(self.bot, msg_update(NIKOLAY, "/status")))
         self.assertEqual(self.bot.sent, [])

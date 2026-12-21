@@ -74,6 +74,22 @@ def _cost_usd(model: str, usage) -> float:
     return (tokens_in * price_in + tokens_out * price_out) / 1_000_000
 
 
+MEETBOT_LEDGER = pathlib.Path("data") / "meetbot_billing.json"
+
+
+def meetbot_spent_since(set_at: str | None, path: pathlib.Path | None = None) -> float:
+    """Траты бота встреч (отдельный процесс, свой файл) с момента ввода баланса.
+
+    Любая ошибка чтения → 0: корпоративный бот работает как раньше.
+    """
+    path = path or MEETBOT_LEDGER
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8")).get("entries", [])
+        return sum(float(e.get("usd", 0)) for e in entries if not set_at or e.get("ts", "") >= set_at)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0.0
+
+
 class BillingMonitor:
     def __init__(self, low_balance_usd: float = 2.0, hosting_day: int = 1,
                  hosting_note: str = "") -> None:
@@ -122,7 +138,8 @@ class BillingMonitor:
     def remaining_usd(self) -> float | None:
         if self._state["balance_usd"] is None:
             return None
-        return self._state["balance_usd"] - self._state["spent_usd"]
+        return (self._state["balance_usd"] - self._state["spent_usd"]
+                - meetbot_spent_since(self._state.get("set_at")))
 
     def set_balance(self, amount_usd: float) -> None:
         """Админ пополнил счёт и сообщил текущий баланс — начинаем отсчёт заново."""
@@ -176,6 +193,10 @@ class BillingMonitor:
             "После пополнения нажмите «💰 Баланс» и введите новый баланс."
         )
 
+    def _meetbot_note(self) -> str:
+        spent = meetbot_spent_since(self._state.get("set_at"))
+        return f" (из них бот встреч ≈ ${spent:.2f})" if spent else ""
+
     def status_text(self) -> str:
         left = self.remaining_usd
         if left is None:
@@ -187,7 +208,8 @@ class BillingMonitor:
         else:
             claude = (
                 f"Указано при пополнении: ${self._state['balance_usd']:.2f}\n"
-                f"Потрачено с тех пор: ≈ ${self._state['spent_usd']:.2f}\n"
+                f"Потрачено с тех пор: ≈ ${self._state['spent_usd'] + meetbot_spent_since(self._state.get('set_at')):.2f}"
+                f"{self._meetbot_note()}\n"
                 f"Осталось: ≈ <b>${max(left, 0):.2f}</b>\n"
                 f"Предупрежу, когда останется меньше ${self.low_balance_usd:.2f}.\n\n"
                 "Это подсчёт бота — точная сумма на console.anthropic.com → Billing.\n"

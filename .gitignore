@@ -26,3 +26,8 @@ Thumbs.db
 content_kb/tools/client_secret.json
 content_kb/tools/token.json
 content_kb/transcripts/
+
+# Бот встреч (meetbot): ключ Google служебной почты и логи — только на сервере
+meetbot/google_token.json
+meetbot/client_secret.json
+logs/

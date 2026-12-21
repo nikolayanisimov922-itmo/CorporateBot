@@ -112,3 +112,19 @@ class AIWrapper(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoogleErrors(unittest.TestCase):
+    def test_enable_link_kept(self):
+        from meetbot.google_api import _http_error
+
+        class E(Exception):
+            resp = type("R", (), {"status": 403})()
+
+        long = "x" * 400
+        err = _http_error(E(f'<HttpError 403 returned "Google Calendar API has not been used in project 123 {long} '
+                            f'Enable it by visiting https://console.developers.google.com/apis/api/'
+                            f'calendar-json.googleapis.com/overview?project=123 then retry.">'))
+        self.assertEqual(err.status, 403)
+        self.assertIn("Включить: https://console.developers.google.com/apis/api/calendar-json.googleapis.com/"
+                      "overview?project=123", str(err))

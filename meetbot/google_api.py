@@ -14,6 +14,7 @@ import asyncio
 import datetime as dt
 import logging
 import pathlib
+import re
 
 from meetbot.retry import ApiError, with_retries
 
@@ -38,7 +39,11 @@ def _http_error(err) -> ApiError:
         status = int(status)
     except (TypeError, ValueError):
         status = 0
-    return ApiError("google", status, str(err)[:300])
+    text = str(err)
+    # «API не включён» — Google даёт ссылку на включение: сохраняем её целиком.
+    m = re.search(r"https://console\.(?:developers|cloud)\.google\.com/\S+?(?=[\s\"'<>]|$)", text)
+    hint = f" Включить: {m.group(0).rstrip('.,')}" if m else ""
+    return ApiError("google", status, text[:250] + hint)
 
 
 class Google:

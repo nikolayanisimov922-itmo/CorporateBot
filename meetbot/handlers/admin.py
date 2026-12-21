@@ -89,7 +89,7 @@ async def cmd_google_check(message: Message, config: MeetConfig, svc=None) -> No
         lines = await google.check(config.drive_folder_id)
     except Exception as err:  # noqa: BLE001
         logging.exception("/google_check")
-        await message.answer("❌ Google: " + html.escape(f"{type(err).__name__}: {err}"[:400]))
+        await message.answer("❌ Google: " + html.escape(f"{err}"[:900]), disable_web_page_preview=True)
         return
     await message.answer("\n".join(lines))
 

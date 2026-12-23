@@ -277,6 +277,22 @@ class Db:
     def delivered_to(self, mid: str) -> set[int]:
         return {r["tg_id"] for r in self._all("SELECT tg_id FROM deliveries WHERE meeting_id=?", (mid,))}
 
+    def undelivered_for(self, email: str, tg_id: int, since: dt.datetime) -> list[MeetingRow]:
+        """Отправленные встречи руководителя, которые до него не дошли (не нажал /start)."""
+        return [self._row(r, False) for r in self._all(
+            f"SELECT {','.join('m.' + c for c in LIGHT_COLS)} FROM meetings m "
+            "JOIN meeting_participants p ON p.meeting_id=m.id AND lower(p.email)=? "
+            "WHERE m.status='sent' AND m.created_at>=? "
+            "AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.meeting_id=m.id AND d.tg_id=?) "
+            "ORDER BY m.started_at", (email.lower(), iso(since), tg_id))]
+
+    def release_unreachable_errors(self) -> int:
+        """Встречи, упавшие до 23.12 из-за «chat not found», считаются отправленными:
+        тем, кто нажал /start, они дошли, остальным уйдут после /start."""
+        cur = self._exec("UPDATE meetings SET status='sent', note='' WHERE status='error' "
+                         "AND note LIKE '%chat not found%' AND summary!=''")
+        return cur.rowcount or 0
+
     def add_delivery(self, mid: str, tg_id: int, message_id: int | None) -> None:
         self._exec("INSERT OR IGNORE INTO deliveries(meeting_id, tg_id, sent_at, message_id) VALUES(?,?,?,?)",
                    (mid, tg_id, iso(utcnow()), message_id))

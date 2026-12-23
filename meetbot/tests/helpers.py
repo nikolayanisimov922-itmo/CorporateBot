@@ -23,6 +23,7 @@ class FakeBot(Bot):
         super().__init__(token="42:TEST")
         self.sent: list = []
         self.forbidden: set[int] = set()
+        self.not_found: set[int] = set()   # ни разу не открывали бота — «chat not found»
 
     async def __call__(self, method, request_timeout=None):  # noqa: D401
         chat = getattr(method, "chat_id", None)
@@ -30,6 +31,10 @@ class FakeBot(Bot):
             from aiogram.exceptions import TelegramForbiddenError
 
             raise TelegramForbiddenError(method=method, message="Forbidden: bot was blocked by the user")
+        if chat in self.not_found and isinstance(method, (SendMessage, SendDocument)):
+            from aiogram.exceptions import TelegramBadRequest
+
+            raise TelegramBadRequest(method=method, message="Bad Request: chat not found")
         self.sent.append(method)
         if isinstance(method, (SendMessage, SendDocument)):
             return Message(message_id=next(_ids), date=dt.datetime.now(),

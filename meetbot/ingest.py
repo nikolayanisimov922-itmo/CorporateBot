@@ -57,6 +57,34 @@ def managers_in(emails: set[str]) -> list[Manager]:
     return [m for m in MANAGERS if m.email.lower() in emails]
 
 
+BACKLOG_DAYS = 14
+
+
+def is_unreachable(err: Exception) -> bool:
+    """Руководитель ещё не открыл бота встреч (или заблокировал его)."""
+    if isinstance(err, TelegramForbiddenError):
+        return True
+    return isinstance(err, TelegramBadRequest) and "chat not found" in str(err).lower()
+
+
+async def deliver_backlog(db, bot, mgr: Manager) -> int:
+    """После /start — прислать руководителю встречи, которые не дошли, пока он не нажал /start."""
+    sent = 0
+    for m in db.undelivered_for(mgr.email, mgr.tg_id, utcnow() - dt.timedelta(days=BACKLOG_DAYS)):
+        try:
+            msg = await bot.send_message(mgr.tg_id, build_message(m, mgr, db.participants(m.id)),
+                                         parse_mode=None, disable_web_page_preview=True)
+        except (TelegramForbiddenError, TelegramBadRequest) as err:
+            log.warning("Очередь встреч для %s: %s", mgr.name, err)
+            break
+        db.add_delivery(m.id, mgr.tg_id, getattr(msg, "message_id", None))
+        sent += 1
+    db.set_state(f"no_start:{mgr.tg_id}", False)
+    if sent:
+        log.info("После /start отправлено встреч из очереди: %s — %d", mgr.name, sent)
+    return sent
+
+
 def build_message(m: MeetingRow, mgr: Manager, participants: list[tuple[str, str]]) -> str:
     """Одно сообщение руководителю: название, дата и время, участники, summary, ссылка (раздел 7)."""
     names = ", ".join(display_name(e, n) for e, n in participants) or "—"
@@ -96,6 +124,8 @@ class Ingestor:
         async with self.lock:
             if not self.config.tldv_api_key:
                 return
+            if self.db.release_unreachable_errors():
+                log.info("Встречи с ошибкой «chat not found» переведены в отправленные")
             async with self.tldv_factory(self.config.tldv_api_key, self.config.tldv_base_url) as api:
                 await self._fetch(api)
                 for m in self.db.meetings_in_status("new", "waiting_notes"):
@@ -244,6 +274,7 @@ class Ingestor:
 
     async def _deliver(self, m: MeetingRow, participants, mgrs: list[Manager]) -> None:
         done = self.db.delivered_to(m.id)
+        waiting: list[str] = []
         for mgr in mgrs:
             if mgr.tg_id in done:
                 continue
@@ -253,19 +284,20 @@ class Ingestor:
                 self.db.add_delivery(m.id, mgr.tg_id, getattr(msg, "message_id", None))
                 done.add(mgr.tg_id)
                 log.info("Встреча %s отправлена: %s", m.id, mgr.name)
-            except TelegramForbiddenError:
+            except (TelegramForbiddenError, TelegramBadRequest) as err:
+                if not is_unreachable(err):
+                    log.warning("Telegram отклонил сообщение по встрече %s: %s", m.id, err)
+                    raise
+                log.info("Встреча %s: %s не нажал /start — отправлю после /start", m.id, mgr.name)
+                waiting.append(mgr.name)
                 key = f"no_start:{mgr.tg_id}"
                 if not self.db.get_state(key):
                     self.db.set_state(key, True)
                     await self.health.alert(f"⚠️ Бот встреч не может написать: {mgr.name} не нажал /start "
-                                            "в боте встреч. Встречи дойдут, как только нажмёт.")
-            except TelegramBadRequest as err:
-                log.warning("Telegram отклонил сообщение по встрече %s: %s", m.id, err)
-                raise
-        if all(g.tg_id in done for g in mgrs):
-            self.db.update_meeting(m.id, status="sent", sent_at=iso(utcnow()), note="")
-            for g in mgrs:
-                self.db.set_state(f"no_start:{g.tg_id}", False)
+                                            "в боте встреч. Его встречи придут сразу, как только нажмёт.")
+        # Встреча считается отправленной: кто не нажал /start, получит её из очереди при /start.
+        note = f"ждёт /start: {', '.join(waiting)}" if waiting else ""
+        self.db.update_meeting(m.id, status="sent", sent_at=iso(utcnow()), note=note)
 
     def _skip(self, m: MeetingRow, why: str) -> None:
         log.info("Встреча %s пропущена: %s", m.id, why)

@@ -22,7 +22,8 @@ from meetbot.digest import PreDigest
 from meetbot.handlers import check as check_mod
 from meetbot.handlers import tasks as tasks_mod
 from meetbot.health import Health
-from meetbot.ingest import Ingestor
+from meetbot.config import MANAGERS
+from meetbot.ingest import Ingestor, deliver_backlog
 from meetbot.retry import ApiError
 from meetbot.tests.helpers import (ALEXANDER, IVAN, NIKOLAY, FakeBot, cb_update, make_config, make_svc,
                                    msg_update)
@@ -349,12 +350,39 @@ class IngestTests(Base):
         self.bot.forbidden.add(IVAN)
         self.cycle()
         self.cycle()
-        self.assertEqual(self.svc.db.meeting("m1").status, "new")  # ждёт, не теряется
+        m = self.svc.db.meeting("m1")
+        self.assertEqual((m.status, m.note), ("sent", "ждёт /start: Иван"))  # не теряется и не ошибка
+        self.assertEqual(self.bot.texts(IVAN), [])
         alerts = [a for a in self.svc.health.alerts if "/start" in a]
         self.assertEqual(len(alerts), 1)
         self.bot.forbidden.clear()
+        n = asyncio.run(deliver_backlog(self.svc.db, self.bot, MANAGERS[0]))
+        self.assertGreaterEqual(n, 1)
+        self.assertTrue(self.bot.texts(IVAN))
+        self.assertEqual(asyncio.run(deliver_backlog(self.svc.db, self.bot, MANAGERS[0])), 0)  # без повторов
+
+    def test_chat_not_found_does_not_block_others(self):
+        """22.12: Александр не открывал бота → «chat not found». Иван получает, встреча не в ошибке."""
+        FakeTldv.meetings_data = [meeting("m20", "Общая", 2, [IVAN_MAIL, ALEX_MAIL])]
+        FakeTldv.transcripts = {"m20": transcript(("A", LONG))}
+        FakeTldv.notes_store = {"m20": {"markdownContent": "итоги"}}
+        self.bot.not_found.add(ALEXANDER)
         self.cycle()
-        self.assertEqual(self.svc.db.meeting("m1").status, "sent")
+        self.cycle()
+        m = self.svc.db.meeting("m20")
+        self.assertEqual((m.status, m.note), ("sent", "ждёт /start: Александр"))
+        self.assertEqual(len(self.bot.texts(IVAN)), 1)
+        self.assertFalse([a for a in self.svc.health.alerts if "не удалось обработать" in a])
+        self.bot.not_found.clear()
+        self.assertEqual(asyncio.run(deliver_backlog(self.svc.db, self.bot, MANAGERS[1])), 1)
+        self.assertIn("итоги", self.bot.texts(ALEXANDER)[0])
+        self.assertEqual(len(self.bot.texts(IVAN)), 1)
+
+    def test_old_chat_not_found_error_released(self):
+        self.svc.db.add_meeting("old", title="X", status="error", summary="s",
+                                note="Telegram server says - Bad Request: chat not found")
+        self.cycle()
+        self.assertEqual(self.svc.db.meeting("old").status, "sent")
 
     def test_long_summary_keeps_link(self):
         FakeTldv.meetings_data = [meeting("m9", "Длинная", 2, [IVAN_MAIL])]

@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery, Message
 from meetbot.access import IsManager
 from meetbot.config import Manager
 from meetbot.handlers import check, qa, tasks
+from meetbot.ingest import deliver_backlog
 from meetbot.keyboards import BTN_CHECK, BTN_QUESTION, BTN_RECENT, BTN_TASKS, main_menu
 from meetbot.services import Services
 
@@ -25,6 +26,7 @@ async def start(message: Message, manager: Manager, svc: Services) -> None:
         "«Что с договорённостями с планёрки продаж?»",
         reply_markup=main_menu(),
     )
+    await deliver_backlog(svc.db, message.bot, manager)
 
 
 async def on_tasks(message: Message, manager: Manager, svc: Services) -> None:

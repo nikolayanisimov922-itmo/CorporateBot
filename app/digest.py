@@ -213,7 +213,7 @@ async def build(
         try:
             data = await analyze(config.wa_monitor_url, h)
             wa_raw[h] = data.get("report") or ""
-            wa[h] = digest_whatsapp.parse(wa_raw[h])
+            wa[h] = await digest_whatsapp.review(digest_whatsapp.parse(wa_raw[h]), answerer, config.digest_model)
         except WaMonitorError as err:
             logging.error("Дайджест: WhatsApp недоступен: %s", err)
             wa[h] = None

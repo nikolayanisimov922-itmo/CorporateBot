@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 
@@ -35,6 +36,30 @@ def parse(report: str) -> list[Chat]:
         us = head.upper().startswith("US") or bool(num and num.group(0) in OLD_US)
         chats.append(Chat(color, us, b))
     return chats
+
+
+async def review(chats: list[Chat], answerer, model: str | None) -> list[Chat]:
+    """Вторая проверка 🟡: убираем чаты без явной угрозы (вопрос клиента, рутина).
+
+    🔴 не трогаем. Если Claude недоступен или ответил непонятно — оставляем всё как есть.
+    """
+    yellow = [c for c in chats if c.color == YELLOW]
+    if not yellow or answerer is None:
+        return chats
+    try:
+        verdict = await answerer.review_wa_chats([c.raw for c in yellow], model=model)
+        keep_ids = {int(i) for i in verdict.get("keep") or []}
+        drops = {int(d.get("id")): str(d.get("reason") or "") for d in verdict.get("drop") or []}
+    except Exception:  # noqa: BLE001
+        logging.exception("Дайджест: проверка жёлтых чатов не удалась — оставляю все")
+        return chats
+    dropped = set()
+    for i, c in enumerate(yellow, 1):
+        # Убираем только то, что явно помечено «убрать» и не помечено «оставить».
+        if i in drops and i not in keep_ids:
+            dropped.add(id(c))
+            logging.info("Дайджест: жёлтый чат скрыт (%s): %s", drops[i], c.raw.split("\n", 1)[0][:120])
+    return [c for c in chats if id(c) not in dropped]
 
 
 CHAT_NUM_RE = re.compile(r"((?:US)?\d{3,4}(?:/\d{2,4})?-0\d)", re.IGNORECASE)

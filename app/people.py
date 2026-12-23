@@ -68,7 +68,7 @@ ALL_PEOPLE: list[Person] = [
            aliases=("Мохамед", "Мохаммед", "Мухаммед", "Mohammed", "Mohamed", "Baroudi", "Баруди")),
     Person("omar", "Омар", 7744946171, asana_name="Omar Alrawi", email="alrawi.o@ivanogienko.work",
            aliases=("Омар", "Omar", "Alrawi", "Альрави")),
-    Person("polina", "Полина", 465909302, asana_name="Polina Zhikhareva", email="zhikhareva.p@ivanogienko.work",
+    Person("polina", "Полина", 9215182426, asana_name="Polina Zhikhareva", email="zhikhareva.p@ivanogienko.work",
            aliases=("Полина", "Поля", "Polina", "Жихарева", "Zhikhareva"),
            personal_project_gid="1216747195905674"),
     Person("tatiana", "Татьяна", 678564142, "1213526104882513", "Tatiana Bachynska",

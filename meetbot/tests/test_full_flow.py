@@ -550,14 +550,14 @@ class CheckTests(Base):
         self.assertEqual(self.corp.sent, [])  # без подтверждения не шлём
         self.feed(IVAN, cb="c:rc:m1")
         self.assertEqual(len(self.corp.sent), 1)
-        self.assertEqual(self.corp.sent[0].chat_id, 465909302)
+        self.assertEqual(self.corp.sent[0].chat_id, 9215182426)
         self.assertIn("Напоминание от Иван", self.corp.sent[0].text)
 
     def test_reminder_employee_without_start(self):
         a1, _ = self.svc.db.agreements("m1")
         self.svc.db.set_task_gid_if_empty(a1.id, "tLate")
         FakeAsana.tasks["tLate"] = {"completed": False, "due_on": "2020-01-01"}
-        self.corp.forbidden.add(465909302)
+        self.corp.forbidden.add(9215182426)
         out = self.feed(IVAN, cb="c:rc:m1")
         self.assertIn("не нажимал(а) /start в корпоративном боте", out)
 

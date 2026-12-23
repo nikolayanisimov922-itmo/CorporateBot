@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][\d:.]+)?(Z|[+-]\d{2}:?\d{2})?$")
+_JS_DATE = re.compile(r"^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}( \([^)]*\))?$")
 _NUM = re.compile(r"^-?\d+(\.\d+)?$")
 _ID = re.compile(r"^[0-9a-fA-F-]{8,}$|^[A-Za-z0-9_-]{16,40}$")
 _ENUM = re.compile(r"^[a-z][a-z0-9_.-]{0,30}$")
@@ -36,7 +37,7 @@ class Sanitizer:
         return value  # числа, bool, None
 
     def _str(self, s: str) -> str:
-        if not s or _DATE.match(s) or _NUM.match(s) or _ENUM.match(s):
+        if not s or _DATE.match(s) or _JS_DATE.match(s) or _NUM.match(s) or _ENUM.match(s):
             return s
         m = _EMAIL.match(s)
         if m:

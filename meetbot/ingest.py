@@ -135,6 +135,8 @@ class Ingestor:
 
     def _register(self, meta, raw: dict) -> None:
         if self.db.has_meeting(meta.id):
+            if meta.started_at and self.db.fill_started_at(meta.id, iso(meta.started_at)):
+                log.info("Встреча %s: дописано время начала %s", meta.id, meta.started_at)
             return
         self.db.add_meeting(meta.id, title=meta.title, started_at=iso(meta.started_at) if meta.started_at else "",
                             duration_min=meta.duration_min, tldv_url=meta.url, conference_id=meta.conference_id,

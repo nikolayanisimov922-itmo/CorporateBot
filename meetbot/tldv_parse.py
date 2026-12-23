@@ -1,11 +1,12 @@
 """Разбор ответов tl;dv.
 
-ВАЖНО: на 21.12.2026 реальных образцов встреч ещё не было (аккаунт пустой). Известно
-только оболочку списка: {page, pageSize, pages, total, results: [...]}. Поэтому разбор
-сделан терпимым: для каждого поля пробуем несколько возможных названий. Первая
-настоящая встреча сохраняется образцом (data/meetbot_samples/, без личных данных)
-и уходит админу — по ней разбор уточняется. Если ни одно поле не подошло, встреча
-не отправляется руководителям, а админ получает сообщение об ошибке.
+Формат сверен с первой настоящей встречей (22.12.2026, образец без личных данных):
+  встреча: id, name, happenedAt (строка JS Date: «Tue Dec 22 2026 12:00:00 GMT+0000
+  (Coordinated Universal Time)»), duration (секунды), invitees [{name, email}],
+  organizer {name, email}, url, extraProperties.conferenceId;
+  транскрипт: {id, meetingId, data: [{startTime, endTime (секунды), speaker, text}]};
+  notes: {markdownContent, structuredNotes, topics}.
+Разбор оставлен терпимым (несколько возможных названий полей) на случай изменений API.
 """
 from __future__ import annotations
 
@@ -32,12 +33,33 @@ def _first(d: dict, *keys, default=None):
     return default
 
 
+_MONTHS = {m: i for i, m in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+# «Tue Dec 22 2026 12:00:00 GMT+0000 (Coordinated Universal Time)» — так tl;dv отдаёт happenedAt
+_JS_DATE = re.compile(r"([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\s*(?:GMT|UTC)?([+-]\d{2}):?(\d{2})?")
+
+
+def parse_js_date(value: str) -> dt.datetime | None:
+    m = _JS_DATE.search(value or "")
+    if not m or m.group(1).lower() not in _MONTHS:
+        return None
+    mon, day, year, hh, mm, ss, oh, om = m.groups()
+    sign = -1 if oh.startswith("-") else 1
+    offset = dt.timedelta(hours=abs(int(oh)), minutes=int(om or 0)) * sign
+    try:
+        local = dt.datetime(int(year), _MONTHS[mon.lower()], int(day), int(hh), int(mm), int(ss),
+                            tzinfo=dt.timezone(offset))
+    except ValueError:
+        return None
+    return local.astimezone(dt.timezone.utc)
+
+
 def _when(value) -> dt.datetime | None:
     if isinstance(value, (int, float)):
         sec = value / 1000 if value > 10 ** 11 else value
         return dt.datetime.fromtimestamp(sec, dt.timezone.utc)
     if isinstance(value, str):
-        return parse_iso(value)
+        return parse_iso(value) or parse_js_date(value)
     return None
 
 

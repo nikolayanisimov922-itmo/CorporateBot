@@ -197,6 +197,11 @@ class Db:
         self._exec(f"INSERT OR IGNORE INTO meetings({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
                    (mid, *fields.values()))
 
+    def fill_started_at(self, mid: str, started_at: str) -> bool:
+        """Дописать время начала встрече, у которой его нет (до 23.12 дата tl;dv не читалась)."""
+        cur = self._exec("UPDATE meetings SET started_at=? WHERE id=? AND started_at=''", (started_at, mid))
+        return bool(getattr(cur, "rowcount", 0))
+
     def update_meeting(self, mid: str, **fields) -> None:
         fields = {k: v for k, v in fields.items() if k in MEETING_COLS and k != "id"}
         if fields:

@@ -62,7 +62,7 @@ class SkeletonTests(unittest.TestCase):
         self.assertIn("✅ MEETBOT_TOKEN", out[0])
         self.assertNotIn("1:MEET", out[0])  # токены не показываем
         # /start — пояснение; меню и вопросы админу недоступны
-        self.assertIn("только сообщения об ошибках", self.feed(msg_update(NIKOLAY, "/start"))[0])
+        self.assertIn("сообщения об ошибках", self.feed(msg_update(NIKOLAY, "/start"))[0])
         self.assertEqual(self.feed(msg_update(NIKOLAY, "📝 Поставить задачи")), [])
         self.assertEqual(self.feed(msg_update(NIKOLAY, "что решили?")), [])
 

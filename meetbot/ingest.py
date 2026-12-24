@@ -12,6 +12,7 @@ import html
 import json
 import logging
 import pathlib
+from dataclasses import replace
 
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import BufferedInputFile
@@ -51,6 +52,12 @@ def display_name(email: str, name: str) -> str:
         if m.email.lower() == email.lower():
             return m.name
     return name or email.split("@")[0]
+
+
+def copies_enabled(db) -> bool:
+    """Копии встреч админу: состояние «admin_copy» = {"on": true, "since": ISO}."""
+    state = db.get_state("admin_copy") or {}
+    return bool(state.get("on")) if isinstance(state, dict) else bool(state)
 
 
 def managers_in(emails: set[str]) -> list[Manager]:
@@ -298,6 +305,24 @@ class Ingestor:
         # Встреча считается отправленной: кто не нажал /start, получит её из очереди при /start.
         note = f"ждёт /start: {', '.join(waiting)}" if waiting else ""
         self.db.update_meeting(m.id, status="sent", sent_at=iso(utcnow()), note=note)
+        await self._admin_copy(m, participants, mgrs, done)
+
+    async def _admin_copy(self, m: MeetingRow, participants, mgrs: list[Manager], done: set[int]) -> None:
+        """Николаю — копия того же сообщения (включается /copy_on, выключается /copy_off).
+        Одна копия на встречу, даже если на ней были оба руководителя."""
+        admin = self.config.admin_id
+        if not admin or not copies_enabled(self.db) or admin in done:
+            return
+        whom = ", ".join(g.name for g in mgrs)
+        head = f"📋 Копия для контроля · ушло: {whom}\n\n"
+        try:
+            msg = await self.bot.send_message(admin, head + build_message(m, replace(mgrs[0], extra_tz=""),
+                                                                          participants),
+                                              parse_mode=None, disable_web_page_preview=True)
+        except (TelegramForbiddenError, TelegramBadRequest) as err:
+            log.warning("Копия встречи %s админу не ушла: %s", m.id, err)
+            return
+        self.db.add_delivery(m.id, admin, getattr(msg, "message_id", None))
 
     def _skip(self, m: MeetingRow, why: str) -> None:
         log.info("Встреча %s пропущена: %s", m.id, why)

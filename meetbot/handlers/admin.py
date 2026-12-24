@@ -65,6 +65,12 @@ def status_text(config: MeetConfig, svc=None) -> str:
         lines += ["", "<b>Встречи</b>:",
                   "Последний цикл: " + (f"{last.astimezone(DUBAI):%d.%m %H:%M} (Дубай)" if last else "ещё не было"),
                   ", ".join(f"{names.get(k, k)}: {v}" for k, v in counts.items()) or "встреч пока нет"]
+        copy = svc.db.get_state("admin_copy") or {}
+        since = parse_iso(copy.get("since", "")) if isinstance(copy, dict) else None
+        lines.append("Копии встреч вам: " + (f"включены с {since.astimezone(DUBAI):%d.%m %H:%M} (выключить /copy_off)"
+                                             if copy.get("on") and since else
+                                             "включены (выключить /copy_off)" if copy.get("on") else
+                                             "выключены (включить /copy_on)"))
         if svc.google is not None:
             lines.append("Google: " + ("подключён" if svc.google.configured else "нет ключа — вместо Google Doc ссылка tl;dv"))
         problems = svc.health.summary() if svc.health else []
@@ -109,9 +115,26 @@ async def cmd_people(message: Message, config: MeetConfig) -> None:
         await message.answer(part, disable_web_page_preview=True)
 
 
+async def cmd_copy_on(message: Message, svc=None) -> None:
+    from meetbot.db import iso, utcnow
+
+    svc.db.set_state("admin_copy", {"on": True, "since": iso(utcnow())})
+    await message.answer("✅ Копии встреч включены. Каждая встреча, которая уходит Ивану или Александру, "
+                         "придёт и вам — одним сообщением, с пометкой, кому ушла. Начиная со следующей встречи.\n"
+                         "Выключить: /copy_off")
+
+
+async def cmd_copy_off(message: Message, svc=None) -> None:
+    svc.db.set_state("admin_copy", {"on": False})
+    await message.answer("⏹ Копии встреч выключены. Ивану и Александру всё приходит как раньше.\n"
+                         "Включить снова: /copy_on")
+
+
 async def admin_start(message: Message) -> None:
     await message.answer(
-        "Это бот встреч Ивана и Александра. Вам он присылает только сообщения об ошибках.\n"
+        "Это бот встреч Ивана и Александра. Вам он присылает сообщения об ошибках "
+        "и, если включено, копии встреч.\n"
+        "/copy_on, /copy_off — копии встреч Ивана и Александра вам\n"
         "/status — проверить, что бот работает\n"
         "/people — сверить справочник сотрудников с Asana и найти личные проекты\n"
         "/tldv_sample — образцы ответов tl;dv без личных данных\n"
@@ -127,5 +150,7 @@ def build_router() -> Router:
     router.message.register(cmd_people, Command("people"))
     router.message.register(cmd_tldv_sample, Command("tldv_sample"))
     router.message.register(cmd_google_check, Command("google_check"))
+    router.message.register(cmd_copy_on, Command("copy_on"))
+    router.message.register(cmd_copy_off, Command("copy_off"))
     router.message.register(admin_start, CommandStart())
     return router

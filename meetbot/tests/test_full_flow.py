@@ -304,6 +304,43 @@ class IngestTests(Base):
         self.cycle()
         self.assertEqual(self.bot.texts(NIKOLAY), [])
 
+    def test_admin_copies_on_off(self):
+        """Копии Николаю: по одной на встречу Ивана/Александра, чужие и пустые — нет; /copy_off выключает."""
+        self.assertIn("/copy_on", self.feed(NIKOLAY, "/start"))
+        self.assertIn("включены", self.feed(NIKOLAY, "/copy_on"))
+        self.standard_meetings()
+        FakeTldv.meetings_data.append(meeting("m10", "Общая", 2, [IVAN_MAIL, ALEX_MAIL]))
+        FakeTldv.transcripts["m10"] = transcript(("Ivan", LONG))
+        FakeTldv.notes_store = {k: {"markdownContent": "итоги " + k} for k in ("m1", "m2", "m10")}
+        self.bot.sent.clear()
+        self.cycle()
+        self.cycle()
+        copies = [t for t in self.bot.texts(NIKOLAY) if t.startswith("📋 Копия")]
+        self.assertEqual(len(copies), 3)  # m1, m2, m10 — без пустой m3 и чужой m4
+        both = [t for t in copies if "Общая" in t]
+        self.assertEqual(len(both), 1)
+        self.assertIn("ушло: Иван, Александр", both[0])
+        self.assertNotIn("Нью-Йорк", both[0])
+        ivan = [t for t in self.bot.texts(IVAN) if "Планёрка продаж" in t][0]
+        mine = [t for t in copies if "Планёрка продаж" in t][0]
+        self.assertEqual(mine.split("\n\n", 1)[1].split("\n")[2:], ivan.split("\n")[2:])  # то же, кроме времени
+        self.assertEqual(len(self.bot.texts(IVAN)), 2)  # Ивану как раньше: m1 и m10
+        self.cycle()
+        self.assertEqual(len([t for t in self.bot.texts(NIKOLAY) if t.startswith("📋 Копия")]), 3)  # без повторов
+        self.assertIn("включены", self.feed(NIKOLAY, "/status"))
+        self.assertIn("выключены", self.feed(NIKOLAY, "/copy_off"))
+        FakeTldv.meetings_data.append(meeting("m11", "После выключения", 1, [IVAN_MAIL]))
+        FakeTldv.transcripts["m11"] = transcript(("Ivan", LONG))
+        FakeTldv.notes_store["m11"] = {"markdownContent": "x"}
+        self.bot.sent.clear()
+        self.cycle()
+        self.assertEqual(self.bot.texts(NIKOLAY), [])
+        self.assertEqual(len(self.bot.texts(IVAN)), 1)
+
+    def test_copy_commands_only_for_admin(self):
+        self.feed(IVAN, "/copy_on")
+        self.assertFalse(self.svc.db.get_state("admin_copy"))
+
     def test_waits_for_notes_then_ai_summary(self):
         FakeTldv.meetings_data = [meeting("m5", "Без notes", 1, [ALEX_MAIL])]
         FakeTldv.transcripts = {"m5": transcript(("A", LONG))}

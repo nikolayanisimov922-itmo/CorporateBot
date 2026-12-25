@@ -131,11 +131,11 @@ class Ingestor:
         async with self.lock:
             if not self.config.tldv_api_key:
                 return
-            if not self.db.get_state("summaries_cleaned_v1"):
+            if not self.db.get_state("summaries_cleaned_v2"):
                 n = self.db.clean_old_summaries(clean_summary)
-                self.db.set_state("summaries_cleaned_v1", True)
+                self.db.set_state("summaries_cleaned_v2", True)
                 if n:
-                    log.info("Почищены summary от таймкодов tl;dv: %d", n)
+                    log.info("Почищены summary от ссылок tl;dv: %d", n)
             if self.db.release_unreachable_errors():
                 log.info("Встречи с ошибкой «chat not found» переведены в отправленные")
             async with self.tldv_factory(self.config.tldv_api_key, self.config.tldv_base_url) as api:

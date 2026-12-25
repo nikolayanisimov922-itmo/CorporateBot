@@ -58,8 +58,8 @@ class RealFormat(unittest.TestCase):
               "- Кемпинский по 100 дирхамов [27:39](/app/meetings/6b2e?t=1659)\n"
               "- Ссылка [сайт](https://io.design) и [внутренняя](/app/x)")
         self.assertEqual(parse_notes({"markdownContent": md}),
-                         "1. Согласованные задачи\n\n• Андрей добавит строку бюджета.\n• Готово\n"
-                         "• Кемпинский по 100 дирхамов\n• Ссылка сайт и внутренняя")
+                         "1. Согласованные задачи\n\n• Андрей добавит строку бюджета. (01:34)\n• Готово (1:02:03)\n"
+                         "• Кемпинский по 100 дирхамов (27:39)\n• Ссылка сайт и внутренняя")
 
     def test_sanitizer_keeps_js_date(self):
         out = Sanitizer()(REAL_MEETING)
@@ -72,7 +72,7 @@ class RealFormat(unittest.TestCase):
         db.add_meeting("a", title="X", summary="- [ ] Задача [01:34](/app/meetings/a?t=94)", status="sent")
         db.add_meeting("b", title="Y", summary="Обычный текст", status="sent")
         self.assertEqual(db.clean_old_summaries(clean_summary), 1)
-        self.assertEqual(db.meeting("a").summary, "• Задача")
+        self.assertEqual(db.meeting("a").summary, "• Задача (01:34)")
         self.assertEqual(db.meeting("b").summary, "Обычный текст")
 
     def test_backfill_started_at(self):

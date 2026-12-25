@@ -208,7 +208,7 @@ class Db:
         return bool(getattr(cur, "rowcount", 0))
 
     def clean_old_summaries(self, clean) -> int:
-        """Разово почистить summary, сохранённые с таймкодами tl;dv «[01:34](/app/…)» (до 25.12)."""
+        """Разово почистить summary, сохранённые со ссылками tl;dv «[01:34](/app/…)» (до 25.12)."""
         rows = self._all("SELECT id, summary FROM meetings WHERE summary LIKE '%](/app/%' "
                          "OR summary LIKE '%- [ ]%'")
         for r in rows:

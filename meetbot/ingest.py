@@ -55,9 +55,9 @@ def display_name(email: str, name: str) -> str:
 
 
 def copies_enabled(db) -> bool:
-    """Копии встреч админу: состояние «admin_copy» = {"on": true, "since": ISO}."""
-    state = db.get_state("admin_copy") or {}
-    return bool(state.get("on")) if isinstance(state, dict) else bool(state)
+    from meetbot.access import mirror_enabled
+
+    return mirror_enabled(db)
 
 
 def managers_in(emails: set[str]) -> list[Manager]:

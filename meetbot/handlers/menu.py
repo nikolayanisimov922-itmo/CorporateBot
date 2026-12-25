@@ -26,6 +26,12 @@ async def start(message: Message, manager: Manager, svc: Services) -> None:
         "«Что с договорённостями с планёрки продаж?»",
         reply_markup=main_menu(),
     )
+    if manager.test:
+        await message.answer("🧪 Это ваш тестовый дубль: всё как у Ивана и Александра, видны встречи обоих. "
+                             "Задачи в Asana не ставятся, напоминания сотрудникам не уходят — бот показывает, "
+                             "что было бы сделано. Выключить: /copy_off. Ваши команды: /status, /people, "
+                             "/google_check, /tldv_sample.")
+        return
     await deliver_backlog(svc.db, message.bot, manager)
 
 

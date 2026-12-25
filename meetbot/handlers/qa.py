@@ -29,7 +29,7 @@ NOTHING = {"ru": "Во встречах за 3 недели этого не об
 
 
 def candidates(svc: Services, mgr: Manager) -> list[dict]:
-    ms = svc.db.meetings_for(mgr.email, since=utcnow() - dt.timedelta(days=DAYS_SEARCH))
+    ms = svc.db.meetings_for(mgr.access_emails, since=utcnow() - dt.timedelta(days=DAYS_SEARCH))
     return [{"id": m.id, "title": m.title, "date": short_date(m.start), "summary": m.summary or ""} for m in ms]
 
 

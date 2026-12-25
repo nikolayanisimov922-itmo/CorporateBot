@@ -307,7 +307,7 @@ class IngestTests(Base):
     def test_admin_copies_on_off(self):
         """Копии Николаю: по одной на встречу Ивана/Александра, чужие и пустые — нет; /copy_off выключает."""
         self.assertIn("/copy_on", self.feed(NIKOLAY, "/start"))
-        self.assertIn("включены", self.feed(NIKOLAY, "/copy_on"))
+        self.assertIn("Режим дубля включён", self.feed(NIKOLAY, "/copy_on"))
         self.standard_meetings()
         FakeTldv.meetings_data.append(meeting("m10", "Общая", 2, [IVAN_MAIL, ALEX_MAIL]))
         FakeTldv.transcripts["m10"] = transcript(("Ivan", LONG))
@@ -328,7 +328,7 @@ class IngestTests(Base):
         self.cycle()
         self.assertEqual(len([t for t in self.bot.texts(NIKOLAY) if t.startswith("📋 Копия")]), 3)  # без повторов
         self.assertIn("включены", self.feed(NIKOLAY, "/status"))
-        self.assertIn("выключены", self.feed(NIKOLAY, "/copy_off"))
+        self.assertIn("Режим дубля выключен", self.feed(NIKOLAY, "/copy_off"))
         FakeTldv.meetings_data.append(meeting("m11", "После выключения", 1, [IVAN_MAIL]))
         FakeTldv.transcripts["m11"] = transcript(("Ivan", LONG))
         FakeTldv.notes_store["m11"] = {"markdownContent": "x"}
@@ -632,6 +632,88 @@ class QATests(Base):
     def test_english_question(self):
         out = self.feed(IVAN, "what did we decide?")
         self.assertIn("Searching", out)
+
+
+class MirrorTests(Base):
+    """Дубль Николая (/copy_on): то же меню, встречи обоих, но без задач в Asana и напоминаний."""
+
+    def setUp(self):
+        super().setUp()
+        self.standard_meetings()
+        self.cycle()
+        self.feed(NIKOLAY, "/copy_on")
+
+    def test_menu_and_meetings_of_both(self):
+        out = self.feed(NIKOLAY, "/start")
+        self.assertIn("Здравствуйте, Николай", out)
+        self.assertIn("тестовый дубль", out)
+        out = self.feed(NIKOLAY, "🗓 Последние встречи")
+        self.assertIn("Планёрка продаж", out)
+        self.assertIn("Финансы с Александром", out)
+        self.assertEqual(out.count("Планёрка продаж"), 1)
+        self.assertNotIn("Чужая встреча", out)  # без руководителей — не видна и дублю
+
+    def test_both_managers_meeting_listed_once(self):
+        FakeTldv.meetings_data.append(meeting("m10", "Общая", 2, [IVAN_MAIL, ALEX_MAIL]))
+        FakeTldv.transcripts["m10"] = transcript(("Ivan", LONG))
+        FakeTldv.notes_store = {"m10": {"markdownContent": "итоги"}}
+        self.cycle()
+        out = self.feed(NIKOLAY, "🗓 Последние встречи")
+        self.assertEqual(out.count("Общая"), 1)
+
+    def test_tasks_not_created(self):
+        a1, _ = self.svc.db.agreements("m1")
+        out = self.feed(NIKOLAY, cb="t:m:m1")
+        self.assertIn("Подготовить смету по 379-02", out)
+        out = self.feed(NIKOLAY, cb=f"t:ok:{a1.id}")
+        self.assertIn("в Asana НЕ поставлено", out)
+        out = self.feed(NIKOLAY, cb="t:all:m1")
+        self.assertIn("Тестовый режим", out)
+        self.assertEqual(FakeAsana.created, [])
+        self.assertEqual(self.svc.db.agreements("m1")[0].asana_task_gid, "")  # Ивану кнопка доступна как раньше
+        self.feed(IVAN, cb=f"t:ok:{a1.id}")
+        self.assertEqual(len(FakeAsana.created), 1)
+
+    def test_reminders_not_sent(self):
+        a1, _ = self.svc.db.agreements("m1")
+        self.svc.db.set_task_gid_if_empty(a1.id, "tLate")
+        FakeAsana.tasks["tLate"] = {"completed": False, "due_on": "2020-01-01", "assignee": {"name": "Polina"}}
+        out = self.feed(NIKOLAY, cb="c:m:m1")
+        self.assertIn("⚠️ Просрочено: Подготовить смету", out)
+        self.assertIn("Полина", self.feed(NIKOLAY, cb="c:r:m1"))
+        out = self.feed(NIKOLAY, cb="c:rc:m1")
+        self.assertIn("сотрудникам НЕ отправлено", out)
+        self.assertEqual(self.corp.sent, [])
+
+    def test_question(self):
+        out = self.feed(NIKOLAY, "что решили по смете?")
+        picks = [c for c in self.ai.calls if c[0] == "pick"]
+        self.assertEqual(sorted(picks[-1][1]), ["m1", "m2"])
+        self.assertTrue(out)
+
+    def test_off_returns_admin_only(self):
+        self.feed(NIKOLAY, "/copy_off")
+        out = self.feed(NIKOLAY, "/start")
+        self.assertIn("сообщения об ошибках", out)
+        self.assertNotIn("Здравствуйте", out)
+        self.assertEqual(self.feed(NIKOLAY, "🗓 Последние встречи"), "")
+        self.assertEqual(self.feed(NIKOLAY, cb="t:m:m1"), "")
+
+    def test_digest_copy(self):
+        self.svc.db.update_meeting("m1", series_id="ser9")
+        start = NOW + dt.timedelta(minutes=60)
+        self.google.events_list = [{"id": "evX", "recurringEventId": "ser9", "summary": "Планёрка продаж",
+                                    "start": {"dateTime": start.isoformat()},
+                                    "attendees": [{"email": IVAN_MAIL}, {"email": POLINA}]}]
+        dig = PreDigest(self.svc.db, self.google, self.bot, "t", "ws", self.svc.health, admin_id=NIKOLAY)
+        self.bot.sent.clear()
+        asyncio.run(dig.run(NOW))
+        self.assertEqual(len(self.bot.texts(IVAN)), 1)
+        mine = self.bot.texts(NIKOLAY)
+        self.assertEqual(len(mine), 1)
+        self.assertIn("ушло: Иван", mine[0])
+        self.assertIn("Подготовить смету", mine[0])
+        self.assertNotIn("Нью-Йорк", mine[0])
 
 
 class DigestTests(Base):

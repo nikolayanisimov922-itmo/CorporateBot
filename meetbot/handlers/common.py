@@ -38,7 +38,7 @@ def meeting_picker(svc: Services, mgr: Manager, prefix: str, weeks: int = 2) -> 
     now = utcnow()
     this_week = week_start(now)
     since = this_week - dt.timedelta(weeks=weeks - 1)
-    meetings = svc.db.meetings_for(mgr.email, since=since)
+    meetings = svc.db.meetings_for(mgr.access_emails, since=since)
     if not meetings:
         return "За последние недели встреч нет.", None
     names = ["Эта неделя", "Прошлая неделя", "Позапрошлая неделя"]
@@ -55,7 +55,7 @@ def meeting_picker(svc: Services, mgr: Manager, prefix: str, weeks: int = 2) -> 
 
 def get_meeting(svc: Services, mgr: Manager, mid: str, with_transcript: bool = False) -> MeetingRow | None:
     """Встреча, только если руководитель был участником (фильтр в базе, раздел 5)."""
-    return svc.db.meeting_for(mid, mgr.email, with_transcript)
+    return svc.db.meeting_for(mid, mgr.access_emails, with_transcript)
 
 
 async def send_long(message: Message, text: str, **kw) -> None:

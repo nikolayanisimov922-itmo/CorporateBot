@@ -27,12 +27,26 @@ class Manager:
     tg_id: int
     email: str           # как в Google Календаре; сравниваем в нижнем регистре
     extra_tz: str = ""   # доп. часовой пояс для времени встреч (Ивану — Нью-Йорк)
+    sees: tuple[str, ...] = ()  # чужие почты, чьи встречи тоже видит (только дубль админа)
+    test: bool = False          # дубль админа: задачи в Asana и напоминания не отправляются
+
+    @property
+    def access_emails(self) -> tuple[str, ...]:
+        """Почты, по которым в SQL фильтруется доступ к встречам."""
+        return tuple(dict.fromkeys(e.lower() for e in (self.email, *self.sees) if e))
 
 
 MANAGERS: tuple[Manager, ...] = (
     Manager("ivan", "Иван", 388030123, "io@ivanogienko.work", "America/New_York"),
     Manager("alexander", "Александр", 578077332, "as@ivanogienko.work"),
 )
+
+
+def observer(admin_id: int) -> Manager:
+    """Дубль для Николая (/copy_on): то же меню и кнопки, видит встречи Ивана и Александра.
+    Тестовый режим: в Asana ничего не ставится, сотрудникам ничего не уходит."""
+    return Manager("nikolay", "Николай", admin_id, "anisimov.n@" + DOMAIN,
+                   sees=tuple(m.email for m in MANAGERS), test=True)
 
 
 def manager_by_tg(tg_id: int) -> Manager | None:

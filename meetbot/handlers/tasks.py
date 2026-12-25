@@ -99,7 +99,7 @@ def footer_kb(mid: str):
 
 
 async def _draft(svc: Services, uid: int, aid: int, mgr: Manager) -> tuple[Draft | None, Agreement | None]:
-    a = svc.db.agreement_for(aid, mgr.email)
+    a = svc.db.agreement_for(aid, mgr.access_emails)
     if a is None:
         return None, None
     d = svc.drafts.setdefault(uid, {}).get(aid)
@@ -334,8 +334,13 @@ async def cb_all(cb: CallbackQuery, svc: Services, manager: Manager) -> None:
             wait.append(d.text)
             continue
         res = await create(svc, manager, d)
-        (ok if res.startswith("✅") else wait).append(d.text if res.startswith("✅") else f"{d.text} — {res}")
-    lines = [f"Поставлено задач: {len(ok)}."]
+        good = res.startswith("✅") or res == TEST_RESULT
+        (ok if good else wait).append(d.text if good else f"{d.text} — {res}")
+    if manager.test:
+        lines = [f"🧪 Тестовый режим: в Asana НЕ поставлено. У руководителя было бы поставлено задач: {len(ok)}."]
+        lines += [f"• {html.escape(t)}" for t in ok]
+    else:
+        lines = [f"Поставлено задач: {len(ok)}."]
     if wait:
         lines.append("Не поставлены (нужно выбрать исполнителя или проект кнопкой «Поставить» под задачей):")
         lines += [f"• {html.escape(t)}" for t in wait]
@@ -352,7 +357,7 @@ async def cb_cancel(cb: CallbackQuery, svc: Services, manager: Manager) -> None:
 # --- создание задачи ----------------------------------------------------------------------------
 
 async def create(svc: Services, mgr: Manager, d: Draft) -> str:
-    a = svc.db.agreement_for(d.aid, mgr.email)
+    a = svc.db.agreement_for(d.aid, mgr.access_emails)
     if a is None:
         return "нет доступа"
     if a.asana_task_gid:
@@ -362,6 +367,9 @@ async def create(svc: Services, mgr: Manager, d: Draft) -> str:
         return "уже ставится"
     m: MeetingRow = get_meeting(svc, mgr, d.meeting_id)
     person = ALL_BY_KEY.get(d.assignee_key)
+    if mgr.test:
+        log.info("Тест (%s): задача по договорённости %s в Asana не ставилась", mgr.name, d.aid)
+        return TEST_RESULT
     svc.creating.add(d.aid)
     try:
         async with AsanaClient(svc.config.asana_token) as api:
@@ -389,7 +397,15 @@ async def create(svc: Services, mgr: Manager, d: Draft) -> str:
         svc.creating.discard(d.aid)
 
 
+TEST_RESULT = "🧪 тест"
+
+
 async def _show_result(cb: CallbackQuery, d: Draft, result: str) -> None:
+    if result == TEST_RESULT:
+        text = draft_text(d) + ("\n\n🧪 Тестовый режим: в Asana НЕ поставлено. "
+                                "У Ивана или Александра по этой кнопке задача была бы создана именно такой.")
+        await cb.message.edit_text(text, reply_markup=None, disable_web_page_preview=True)
+        return
     if result.startswith("✅"):
         text = draft_text(d) + f"\n\n✅ Поставлено в Asana: {asana_ops.task_url(d.done_gid)}"
         await cb.message.edit_text(text, reply_markup=None, disable_web_page_preview=True)

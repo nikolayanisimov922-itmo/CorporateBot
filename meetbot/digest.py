@@ -16,6 +16,7 @@ from app.asana_client import AsanaClient
 from app.people import ALL_BY_KEY
 from meetbot import asana_ops
 from meetbot.config import MANAGERS
+from meetbot.access import mirror_enabled
 from meetbot.db import Db, iso, utcnow
 from meetbot.google_api import Google, event_emails, event_start
 from meetbot.retry import ApiError
@@ -29,7 +30,9 @@ MAX_ITEMS = 5
 
 
 class PreDigest:
-    def __init__(self, db: Db, google: Google, bot, asana_token: str, workspace: str, health) -> None:
+    def __init__(self, db: Db, google: Google, bot, asana_token: str, workspace: str, health,
+                 admin_id: int = 0) -> None:
+        self.admin_id = admin_id  # дубль (/copy_on): копия напоминания админу
         self.db = db
         self.google = google
         self.bot = bot
@@ -102,5 +105,12 @@ class PreDigest:
             lines.append(f"\nТранскрипт прошлой встречи: {last.link}")
             await self.bot.send_message(mgr.tg_id, "\n".join(lines), disable_web_page_preview=True)
             log.info("Дайджест перед «%s» отправлен: %s", title, mgr.name)
+        if self.admin_id and mirror_enabled(self.db):
+            lines[0] = (f"📋 Копия для контроля · ушло: {', '.join(m.name for m in recipients)}\n"
+                        f"🔔 Через час: <b>{html.escape(title)}</b> ({fmt_dt(start)})")
+            try:
+                await self.bot.send_message(self.admin_id, "\n".join(lines), disable_web_page_preview=True)
+            except Exception as err:  # noqa: BLE001 — копия не должна ломать рассылку
+                log.warning("Копия дайджеста админу не ушла: %s", err)
         for a, st in chosen:
             self.db.update_agreement(a.id, last_digest_status=st, last_digest_at=iso(utcnow()))

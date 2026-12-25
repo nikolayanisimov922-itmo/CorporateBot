@@ -161,6 +161,11 @@ async def cb_remind_confirm(cb: CallbackQuery, svc: Services, manager: Manager) 
     mid = cb.data.split(":", 2)[2]
     await cb.answer("Отправляю…")
     await cb.message.edit_reply_markup(reply_markup=None)
+    if manager.test:
+        log.info("Тест (%s): напоминания по встрече %s не отправлялись", manager.name, mid)
+        await cb.message.answer("🧪 Тестовый режим: сотрудникам НЕ отправлено. У Ивана или Александра по этой "
+                                "кнопке ушли бы напоминания из предпросмотра выше.")
+        return
     if svc.corporate_bot is None:
         await cb.message.answer("Не задан токен корпоративного бота — напоминания не отправить.")
         return
@@ -202,7 +207,7 @@ async def cb_remind_cancel(cb: CallbackQuery) -> None:
 # --- последние встречи ---------------------------------------------------------------------------
 
 async def recent(message: Message, svc: Services, mgr: Manager) -> None:
-    ms = svc.db.meetings_for(mgr.email, since=utcnow() - dt.timedelta(days=7))
+    ms = svc.db.meetings_for(mgr.access_emails, since=utcnow() - dt.timedelta(days=7))
     if not ms:
         await message.answer("За последнюю неделю встреч нет.")
         return

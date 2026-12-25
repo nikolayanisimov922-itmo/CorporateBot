@@ -96,6 +96,11 @@ def iso(t: dt.datetime) -> str:
     return t.astimezone(dt.timezone.utc).isoformat(timespec="seconds")
 
 
+def _emails(email: str | tuple[str, ...]) -> tuple[str, ...]:
+    items = (email,) if isinstance(email, str) else tuple(email)
+    return tuple(e.lower() for e in items if e) or ("",)
+
+
 def parse_iso(s: str) -> dt.datetime | None:
     if not s:
         return None
@@ -249,13 +254,15 @@ class Db:
         return [(r["email"], r["name"]) for r in self._all(
             "SELECT email, name FROM meeting_participants WHERE meeting_id=? ORDER BY rowid", (mid,))]
 
-    def meetings_for(self, email: str, since: dt.datetime | None = None, until: dt.datetime | None = None,
-                     statuses: tuple[str, ...] = ("sent",)) -> list[MeetingRow]:
-        """Встречи, где почта есть среди участников. Новые сверху."""
+    def meetings_for(self, email: str | tuple[str, ...], since: dt.datetime | None = None,
+                     until: dt.datetime | None = None, statuses: tuple[str, ...] = ("sent",)) -> list[MeetingRow]:
+        """Встречи, где почта (одна из почт) есть среди участников. Новые сверху."""
+        emails = _emails(email)
         sql = (f"SELECT {','.join('m.' + c for c in LIGHT_COLS)} FROM meetings m "
-               "JOIN meeting_participants p ON p.meeting_id=m.id WHERE p.email=? "
+               "WHERE m.id IN (SELECT meeting_id FROM meeting_participants "
+               f"WHERE email IN ({','.join('?' * len(emails))})) "
                f"AND m.status IN ({','.join('?' * len(statuses))})")
-        args: list = [email.lower(), *statuses]
+        args: list = [*emails, *statuses]
         if since:
             sql += " AND m.started_at>=?"
             args.append(iso(since))
@@ -265,10 +272,11 @@ class Db:
         sql += " ORDER BY m.started_at DESC"
         return [self._row(r, False) for r in self._all(sql, tuple(args))]
 
-    def meeting_for(self, mid: str, email: str, with_transcript: bool = False) -> MeetingRow | None:
-        """Встреча, только если почта среди участников; иначе None."""
-        if not self._all("SELECT 1 FROM meeting_participants WHERE meeting_id=? AND email=?",
-                         (mid, email.lower())):
+    def meeting_for(self, mid: str, email: str | tuple[str, ...], with_transcript: bool = False) -> MeetingRow | None:
+        """Встреча, только если почта (одна из почт) среди участников; иначе None."""
+        emails = _emails(email)
+        if not self._all(f"SELECT 1 FROM meeting_participants WHERE meeting_id=? "
+                         f"AND email IN ({','.join('?' * len(emails))})", (mid, *emails)):
             return None
         m = self.meeting(mid, with_transcript)
         return m if m and m.status == "sent" else None
@@ -319,7 +327,7 @@ class Db:
         rows = self._all(f"SELECT {','.join(AGR_COLS)} FROM agreements WHERE id=?", (aid,))
         return Agreement(**{k: rows[0][k] for k in AGR_COLS}) if rows else None
 
-    def agreement_for(self, aid: int, email: str) -> Agreement | None:
+    def agreement_for(self, aid: int, email: str | tuple[str, ...]) -> Agreement | None:
         a = self.agreement(aid)
         return a if a and self.meeting_for(a.meeting_id, email) else None
 

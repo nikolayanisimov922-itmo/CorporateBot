@@ -67,7 +67,7 @@ def status_text(config: MeetConfig, svc=None) -> str:
                   ", ".join(f"{names.get(k, k)}: {v}" for k, v in counts.items()) or "встреч пока нет"]
         copy = svc.db.get_state("admin_copy") or {}
         since = parse_iso(copy.get("since", "")) if isinstance(copy, dict) else None
-        lines.append("Копии встреч вам: " + (f"включены с {since.astimezone(DUBAI):%d.%m %H:%M} (выключить /copy_off)"
+        lines.append("Дубль (копии встреч и меню): " + (f"включены с {since.astimezone(DUBAI):%d.%m %H:%M} (выключить /copy_off)"
                                              if copy.get("on") and since else
                                              "включены (выключить /copy_off)" if copy.get("on") else
                                              "выключены (включить /copy_on)"))
@@ -118,23 +118,33 @@ async def cmd_people(message: Message, config: MeetConfig) -> None:
 async def cmd_copy_on(message: Message, svc=None) -> None:
     from meetbot.db import iso, utcnow
 
+    from meetbot.config import observer
+    from meetbot.handlers import menu
+
     svc.db.set_state("admin_copy", {"on": True, "since": iso(utcnow())})
-    await message.answer("✅ Копии встреч включены. Каждая встреча, которая уходит Ивану или Александру, "
-                         "придёт и вам — одним сообщением, с пометкой, кому ушла. Начиная со следующей встречи.\n"
-                         "Выключить: /copy_off")
+    await message.answer("✅ Режим дубля включён. Встречи Ивана и Александра будут приходить и вам "
+                         "(с пометкой, кому ушли), напоминания перед встречами — тоже. Начиная со следующей встречи.")
+    await menu.start(message, observer(message.from_user.id), svc)
 
 
 async def cmd_copy_off(message: Message, svc=None) -> None:
+    from aiogram.types import ReplyKeyboardRemove
+
     svc.db.set_state("admin_copy", {"on": False})
-    await message.answer("⏹ Копии встреч выключены. Ивану и Александру всё приходит как раньше.\n"
-                         "Включить снова: /copy_on")
+    await message.answer("⏹ Режим дубля выключен: копии встреч и меню убраны. Ивану и Александру всё "
+                         "приходит как раньше.\nВключить снова: /copy_on", reply_markup=ReplyKeyboardRemove())
 
 
-async def admin_start(message: Message) -> None:
+async def admin_start(message: Message, svc=None, manager=None) -> None:
+    if manager is not None:  # режим дубля — то же приветствие и меню, что у руководителей
+        from meetbot.handlers import menu
+
+        await menu.start(message, manager, svc)
+        return
     await message.answer(
         "Это бот встреч Ивана и Александра. Вам он присылает сообщения об ошибках "
         "и, если включено, копии встреч.\n"
-        "/copy_on, /copy_off — копии встреч Ивана и Александра вам\n"
+        "/copy_on, /copy_off — дубль: встречи Ивана и Александра и то же меню (тестовый режим)\n"
         "/status — проверить, что бот работает\n"
         "/people — сверить справочник сотрудников с Asana и найти личные проекты\n"
         "/tldv_sample — образцы ответов tl;dv без личных данных\n"

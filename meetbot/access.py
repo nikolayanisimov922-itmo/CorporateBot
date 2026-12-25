@@ -9,7 +9,7 @@ from aiogram import BaseMiddleware
 from aiogram.filters import Filter
 from aiogram.types import TelegramObject
 
-from meetbot.config import MeetConfig, manager_by_tg
+from meetbot.config import MeetConfig, manager_by_tg, observer
 
 log = logging.getLogger(__name__)
 
@@ -32,12 +32,20 @@ class AccessMiddleware(BaseMiddleware):
             data["manager"] = manager
             data["is_admin"] = False
         elif self.config.is_admin(user.id):
-            data["manager"] = None
+            svc = data.get("svc")
+            on = svc is not None and mirror_enabled(svc.db)
+            data["manager"] = observer(user.id) if on else None  # дубль: то же меню, что у руководителей
             data["is_admin"] = True
         else:
             log.info("Игнорирую постороннего: %s", user.id)
             return None
         return await handler(event, data)
+
+
+def mirror_enabled(db) -> bool:
+    """Режим дубля для админа (/copy_on): state «admin_copy» = {"on": true, "since": ISO}."""
+    state = db.get_state("admin_copy") or {}
+    return bool(state.get("on")) if isinstance(state, dict) else bool(state)
 
 
 class IsAdmin(Filter):

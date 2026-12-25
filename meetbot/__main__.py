@@ -75,7 +75,8 @@ async def main() -> None:
     from meetbot.ingest import Ingestor
 
     ingestor = Ingestor(config, svc.db, bot, svc.health, svc.google, svc.ai)
-    digest = PreDigest(svc.db, svc.google, bot, config.asana_token, config.asana_workspace, svc.health)
+    digest = PreDigest(svc.db, svc.google, bot, config.asana_token, config.asana_workspace, svc.health,
+                       admin_id=config.admin_id)
     dp = build_dispatcher(config, svc)
     me = await bot.get_me()
     logging.info("Бот встреч запущен: @%s", me.username)

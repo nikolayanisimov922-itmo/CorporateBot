@@ -194,7 +194,18 @@ def parse_transcript(data) -> Transcript:
     return Transcript("\n".join(lines), last, words)
 
 
+def clean_summary(s: str) -> str:
+    return _strip_md(s)
+
+
 def _strip_md(s: str) -> str:
+    """Markdown summary tl;dv → простой текст для Telegram (сообщения идут без разметки).
+    Таймкоды «[01:34](/app/meetings/…?t=94)» убираем: в Telegram это нечитаемый мусор."""
+    s = re.sub(r"[ \t]*\[\d{1,2}:\d{2}(?::\d{2})?\]\([^)\s]*\)", "", s)
+    s = re.sub(r"\[([^\]]+)\]\((?!https?://)[^)\s]*\)", r"\1", s)  # прочие внутренние ссылки tl;dv
+    s = re.sub(r"^(\s*)[-*]\s+\[[ xX]?\]\s+", r"\1• ", s, flags=re.M)  # «- [ ] задача» → «• задача»
+    s = re.sub(r"^(\s*)[-*]\s+", r"\1• ", s, flags=re.M)
+    s = re.sub(r"[ \t]+$", "", s, flags=re.M)
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
     s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)
     s = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1", s)

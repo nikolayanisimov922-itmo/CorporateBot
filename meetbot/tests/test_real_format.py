@@ -51,10 +51,29 @@ class RealFormat(unittest.TestCase):
         self.assertIn("[28:20] Nikolay: Договорились", t.text)
         self.assertEqual(parse_notes(REAL_NOTES), "Итоги\nЧертежи согласованы")
 
+    def test_notes_without_timestamps(self):
+        md = ("### 1. Согласованные задачи\n\n"
+              "- [ ] Андрей добавит строку бюджета. [01:34](/app/meetings/6b2e?t=94)\n"
+              "- [x] Готово [1:02:03](/app/meetings/6b2e?t=3723)\n"
+              "- Кемпинский по 100 дирхамов [27:39](/app/meetings/6b2e?t=1659)\n"
+              "- Ссылка [сайт](https://io.design) и [внутренняя](/app/x)")
+        self.assertEqual(parse_notes({"markdownContent": md}),
+                         "1. Согласованные задачи\n\n• Андрей добавит строку бюджета.\n• Готово\n"
+                         "• Кемпинский по 100 дирхамов\n• Ссылка сайт и внутренняя")
+
     def test_sanitizer_keeps_js_date(self):
         out = Sanitizer()(REAL_MEETING)
         self.assertEqual(out["happenedAt"], REAL_MEETING["happenedAt"])
         self.assertNotIn("Проверка", str(out))
+
+    def test_old_summaries_cleaned(self):
+        from meetbot.tldv_parse import clean_summary
+        db = Db(":memory:")
+        db.add_meeting("a", title="X", summary="- [ ] Задача [01:34](/app/meetings/a?t=94)", status="sent")
+        db.add_meeting("b", title="Y", summary="Обычный текст", status="sent")
+        self.assertEqual(db.clean_old_summaries(clean_summary), 1)
+        self.assertEqual(db.meeting("a").summary, "• Задача")
+        self.assertEqual(db.meeting("b").summary, "Обычный текст")
 
     def test_backfill_started_at(self):
         db = Db(":memory:")

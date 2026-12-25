@@ -26,7 +26,7 @@ from meetbot.retry import ApiError
 from meetbot.sample import Sanitizer
 from meetbot.textutil import fit_message, fmt_dt, norm_number, parse_date
 from meetbot.tldv import TldvClient
-from meetbot.tldv_parse import FormatError, meeting_list, parse_meeting, parse_notes, parse_transcript, total_pages
+from meetbot.tldv_parse import FormatError, clean_summary, meeting_list, parse_meeting, parse_notes, parse_transcript, total_pages
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +131,11 @@ class Ingestor:
         async with self.lock:
             if not self.config.tldv_api_key:
                 return
+            if not self.db.get_state("summaries_cleaned_v1"):
+                n = self.db.clean_old_summaries(clean_summary)
+                self.db.set_state("summaries_cleaned_v1", True)
+                if n:
+                    log.info("Почищены summary от таймкодов tl;dv: %d", n)
             if self.db.release_unreachable_errors():
                 log.info("Встречи с ошибкой «chat not found» переведены в отправленные")
             async with self.tldv_factory(self.config.tldv_api_key, self.config.tldv_base_url) as api:

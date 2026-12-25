@@ -207,6 +207,14 @@ class Db:
         cur = self._exec("UPDATE meetings SET started_at=? WHERE id=? AND started_at=''", (started_at, mid))
         return bool(getattr(cur, "rowcount", 0))
 
+    def clean_old_summaries(self, clean) -> int:
+        """Разово почистить summary, сохранённые с таймкодами tl;dv «[01:34](/app/…)» (до 25.12)."""
+        rows = self._all("SELECT id, summary FROM meetings WHERE summary LIKE '%](/app/%' "
+                         "OR summary LIKE '%- [ ]%'")
+        for r in rows:
+            self._exec("UPDATE meetings SET summary=? WHERE id=?", (clean(r["summary"]), r["id"]))
+        return len(rows)
+
     def update_meeting(self, mid: str, **fields) -> None:
         fields = {k: v for k, v in fields.items() if k in MEETING_COLS and k != "id"}
         if fields:

@@ -41,11 +41,10 @@ def folder_link(fid: str) -> str:
     return f"https://drive.google.com/drive/folders/{fid}"
 
 
-def service(token_path: str):
-    """Drive API под bot@. token.json обновляется сам (refresh token)."""
+def credentials(token_path: str):
+    """Ключ bot@ (OAuth). token.json обновляется сам (refresh token)."""
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
-    from googleapiclient.discovery import build
 
     if not os.path.exists(token_path):
         raise DriveError(f"нет файла {token_path} — перенесите token.json бота bot@ на Mac mini")
@@ -56,7 +55,14 @@ def service(token_path: str):
             pathlib.Path(token_path).write_text(creds.to_json(), encoding="utf-8")
         else:
             raise DriveError("ключ bot@ недействителен — нужно заново войти (drive_bot_test.py)")
-    return build("drive", "v3", credentials=creds, cache_discovery=False)
+    return creds
+
+
+def service(token_path: str):
+    """Drive API под bot@."""
+    from googleapiclient.discovery import build
+
+    return build("drive", "v3", credentials=credentials(token_path), cache_discovery=False)
 
 
 def _forbidden(name: str) -> bool:

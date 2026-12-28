@@ -95,6 +95,8 @@ class Config:
     asana_workspace: str = "1208101192601755"
     digest_model: str = "claude-sonnet-5-5"
     digest_start: object = None  # дата первой рассылки (раньше — только /digest_test)
+    sales_sheet_id: str = ""  # «IO Design Master Dashboard» — блок «💼 Продажи» в дайджесте
+    digest_sales_for: tuple = ()  # кому блок продаж: nikolay / alexander / ivan
     mgmt_projects_usa_sheet_id: str = ""  # «USA_Мастер-таблица_2026»
     # «🎬 Сценарий ролика» (app/scenario_*.py, база знаний content_kb/).
     scenario_ids: list = field(default_factory=list)
@@ -145,6 +147,7 @@ WA_MONITOR_DEFAULT_IDS = "578077332,388030123,678564142,1407517553,9215182426,23
 # Утренний дайджест: первая настоящая рассылка (до неё — только /digest_test).
 DIGEST_DEFAULT_START = "2026-12-11"
 # «USA_Мастер-таблица_2026» — бот добавлен читателем.
+SALES_DEFAULT_SHEET = "1NBh2mmWo_-TsbanWPMenmQ5wedD2YM1cS19dCx23amo"
 USA_MASTER_DEFAULT_SHEET = "1egVWy5gZWYDDd6JpJY0NYMNkxcuBOuTMPESrvwS5N_E"
 
 
@@ -226,6 +229,8 @@ def load_config() -> Config:
         digest_model=_get("DIGEST_MODEL") or "claude-sonnet-5-5",
         digest_start=_date(_get("DIGEST_START_DATE") or DIGEST_DEFAULT_START),
         mgmt_projects_usa_sheet_id=_get("MGMT_PROJECTS_USA_SHEET_ID") or USA_MASTER_DEFAULT_SHEET,
+        sales_sheet_id=_get("SALES_SHEET_ID") or SALES_DEFAULT_SHEET,
+        digest_sales_for=tuple(x.strip() for x in (_get("DIGEST_SALES_FOR") or "nikolay").split(",") if x.strip()),
         # Андрей Круглов, Иван, Ольга (@omozhett) (+ админ всегда). Натали — добавить, когда будет ID.
         scenario_ids=_ids(_get("SCENARIO_ALLOWED_IDS") or "14141002,388030123,1102883850,459216536"),
         scenario_model=_get("SCENARIO_MODEL") or "claude-opus-5-5",

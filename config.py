@@ -95,6 +95,8 @@ class Config:
     asana_workspace: str = "1208101192601755"
     digest_model: str = "claude-sonnet-5-5"
     digest_start: object = None  # дата первой рассылки (раньше — только /digest_test)
+    amocrm_domain: str = "ivanogienko.amocrm.ru"
+    amocrm_token: str = ""  # долгосрочный токен внешней интеграции amoCRM (только чтение в коде)
     sales_sheet_id: str = ""  # «IO Design Master Dashboard» — блок «💼 Продажи» в дайджесте
     digest_sales_for: tuple = ()  # кому блок продаж: nikolay / alexander / ivan
     mgmt_projects_usa_sheet_id: str = ""  # «USA_Мастер-таблица_2026»
@@ -229,6 +231,8 @@ def load_config() -> Config:
         digest_model=_get("DIGEST_MODEL") or "claude-sonnet-5-5",
         digest_start=_date(_get("DIGEST_START_DATE") or DIGEST_DEFAULT_START),
         mgmt_projects_usa_sheet_id=_get("MGMT_PROJECTS_USA_SHEET_ID") or USA_MASTER_DEFAULT_SHEET,
+        amocrm_domain=_get("AMOCRM_DOMAIN") or "ivanogienko.amocrm.ru",
+        amocrm_token=_get("AMOCRM_TOKEN"),
         sales_sheet_id=_get("SALES_SHEET_ID") or SALES_DEFAULT_SHEET,
         digest_sales_for=tuple(x.strip() for x in (_get("DIGEST_SALES_FOR") or "nikolay").split(",") if x.strip()),
         # Андрей Круглов, Иван, Ольга (@omozhett) (+ админ всегда). Натали — добавить, когда будет ID.

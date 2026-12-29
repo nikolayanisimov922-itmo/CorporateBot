@@ -292,7 +292,7 @@ VACATION_SHEET_ID=1524Y5YhQJX7YZxnZY9bISVXGcxRqNO9KYnvHwBcHLSE        # ЗЕРК
     между дайджестами Ивана и Александра, каждый получает в своём следующем дайджесте.
     **Архив:** data/digest_log/<дата_время>_<получатель>_<scheduled|on_demand|test>_<чат>.txt —
     что отправлено + все данные (WhatsApp-отчёт, Asana, таблицы), хранится 60 дней.
-    **💼 Продажи** (`app/digest_sales.py`; пока только Николаю, DIGEST_SALES_FOR=nikolay; потом
+    **💼 Продажи** (`app/digest_sales.py`; Николаю и Александру (с 31.12), DIGEST_SALES_FOR=nikolay,alexander; потом
     alexander,ivan). Таблица «IO Design Master Dashboard» (SALES_SHEET_ID), читается под bot@
     (content_kb/tools/token.json), при ошибке — сервисным аккаунтом. Лист «Сделки»: снимок на момент
     отправки (rec["sales"]); события — 🆕 договор на подписании (оплат нет) / 🆕✅ сразу оплачен /

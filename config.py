@@ -234,7 +234,7 @@ def load_config() -> Config:
         amocrm_domain=_get("AMOCRM_DOMAIN") or "ivanogienko.amocrm.ru",
         amocrm_token=_get("AMOCRM_TOKEN"),
         sales_sheet_id=_get("SALES_SHEET_ID") or SALES_DEFAULT_SHEET,
-        digest_sales_for=tuple(x.strip() for x in (_get("DIGEST_SALES_FOR") or "nikolay").split(",") if x.strip()),
+        digest_sales_for=tuple(x.strip() for x in (_get("DIGEST_SALES_FOR") or "nikolay,alexander").split(",") if x.strip()),
         # Андрей Круглов, Иван, Ольга (@omozhett) (+ админ всегда). Натали — добавить, когда будет ID.
         scenario_ids=_ids(_get("SCENARIO_ALLOWED_IDS") or "14141002,388030123,1102883850,459216536"),
         scenario_model=_get("SCENARIO_MODEL") or "claude-opus-5-5",

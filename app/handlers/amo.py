@@ -38,3 +38,14 @@ async def amo_check(message: Message, config) -> None:
     data = json.dumps(s, ensure_ascii=False, indent=1, default=str).encode("utf-8")
     await message.answer_document(BufferedInputFile(data, "amo_structure.json"),
                                   caption="Структура amoCRM — перешлите этот файл в чат с Claude.")
+
+
+@router.message(Command("sales_demo"))
+async def sales_demo(message: Message, config) -> None:
+    """Пример раздела «Продажи» на выдуманных данных."""
+    if not config.is_admin(message.from_user.id):
+        return
+    from app.sales_demo import build
+
+    for part in split_lines(build()):
+        await message.answer(part, disable_web_page_preview=True)

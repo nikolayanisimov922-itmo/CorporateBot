@@ -336,9 +336,15 @@ def render(data: dict[str, list[list]], prev: dict | None, today: dt.date) -> tu
             if (plans.get(m) and (plans[m].deals or plans[m].amount)) or m in fact:
                 lines += [""] + plan_fact(m, plans.get(m), fact.get(m), today.month)
         return lines, snap
+    return events_block(deals, prev, plans, fact, today.month), snap
+
+
+def events_block(deals: list[Deal], prev: dict, plans: dict[str, Plan], fact: dict[str, Fact],
+                 month: int) -> list[str]:
+    """События с прошлого снимка (сначала новые продажи, потом допродажи) + план/факт затронутых рынков."""
     ev = changes(deals, prev)
     if not ev:
-        return [], snap
+        return []
     lines = ["📋 <b>Таблица продаж</b>"]
     for up, title in ((False, "Новые продажи"), (True, "Допродажи")):
         group = [ls for _, u, ls in ev if u == up]
@@ -348,8 +354,8 @@ def render(data: dict[str, list[list]], prev: dict | None, today: dt.date) -> tu
                 lines += [""] + ls
     touched = [m for m in MARKETS if any(mk == m for mk, _, _ in ev)]
     for m in touched:
-        lines += [""] + plan_fact(m, plans.get(m), fact.get(m), today.month)
-    return lines, snap
+        lines += [""] + plan_fact(m, plans.get(m), fact.get(m), month)
+    return lines
 
 
 def context(data: dict[str, list[list]], today: dt.date) -> str:

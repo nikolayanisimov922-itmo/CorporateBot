@@ -8,7 +8,9 @@
   🆕 новый договор на подписании (оплаты ещё нет);
   ✅ оплата пришла — проект берём в работу (или договор сразу пришёл оплаченным);
   💵 доплата по уже оплаченному договору;
-  ❌/⏸ договор Lost / Postponed.
+  ❌/⏸ договор Lost / Postponed;
+  📝 новый комментарий (столбец «Комментарий»).
+События группируются: сначала новые продажи, потом допродажи (столбец «Тип сделки»).
 После изменений — план/факт текущего месяца по рынку. Нет изменений — нет и части
 «Таблица». Часть 2 (amoCRM) — позже.
 
@@ -105,6 +107,7 @@ class Deal:
     manager: str
     amount: float | None  # AED
     amount_raw: str = ""  # сумма как в таблице, если в AED перевести нельзя
+    comment: str = ""
     paid: float = 0.0  # AED, 0 — оплат нет
     status: str = ""
 
@@ -117,7 +120,7 @@ COLS = {
     "number": "№ договора", "location": "Локация", "market": "Рынок сделки", "signed": "Дата подписания",
     "source": "Источник", "service": "Услуга", "type": "Тип сделки", "manager": "Менеджер",
     "currency": "Валюта", "amount_raw": "Сумма договора", "rate": "Курс к AED", "amount": "Сумма AED",
-    "paid": "Получено оплат AED", "status": "Статус",
+    "paid": "Получено оплат AED", "status": "Статус", "comment": "Комментарий",
 }
 
 
@@ -157,6 +160,7 @@ def parse_deals(rows: list[list]) -> list[Deal]:
             manager=_s(cell(r, "manager")), amount=amount,
             paid=max(_num(cell(r, "paid")) or 0.0, 0.0), status=_s(cell(r, "status")),
             amount_raw="" if amount is not None else _s(cell(r, "amount_raw")),
+            comment=_s(cell(r, "comment")),
         ))
     return out
 
@@ -209,7 +213,7 @@ def parse_plans(rows: list[list], year: int, month: int) -> dict[str, Plan]:
 # --- изменения ------------------------------------------------------------------------------
 
 def snapshot(deals: list[Deal]) -> dict:
-    return {"deals": {d.key: {"paid": d.paid, "status": d.status.casefold()} for d in deals}}
+    return {"deals": {d.key: {"paid": d.paid, "status": d.status.casefold(), "comment": d.comment} for d in deals}}
 
 
 def _money(v: float | None) -> str:
@@ -233,11 +237,14 @@ def _deal_lines(d: Deal) -> list[str]:
         money = f"договор {_money(d.amount)}"
     if d.paid:
         money += f" · оплачено {_money(d.paid)}{_pct(d.paid, d.amount)}"
-    return [head, html.escape(info), html.escape(f"{who} · {money}" if who else money)]
+    out = [head, html.escape(info), html.escape(f"{who} · {money}" if who else money)]
+    if d.comment:
+        out.append("💬 " + html.escape(d.comment[:400]))
+    return out
 
 
-def changes(deals: list[Deal], prev: dict | None) -> list[tuple[str, list[str]]]:
-    """[(рынок, строки события)] — что изменилось с прошлого снимка."""
+def changes(deals: list[Deal], prev: dict | None) -> list[tuple[str, bool, list[str]]]:
+    """[(рынок, допродажа?, строки события)] — что изменилось с прошлого снимка."""
     if prev is None:
         return []
     old = prev.get("deals") or {}
@@ -256,8 +263,10 @@ def changes(deals: list[Deal], prev: dict | None) -> list[tuple[str, list[str]]]
             lines = [f"💵 Доплата: {_money(o['paid'])} → {_money(d.paid)}"] + _deal_lines(d)
         elif d.status.casefold() in STOP_STATUS and o.get("status") != d.status.casefold():
             lines = [STOP_STATUS[d.status.casefold()]] + _deal_lines(d)
+        elif d.comment and o.get("comment") is not None and d.comment != o.get("comment"):
+            lines = ["📝 Новый комментарий"] + _deal_lines(d)
         if lines:
-            out.append((d.market, lines))
+            out.append((d.market, d.upsale, lines))
     return out
 
 
@@ -331,9 +340,13 @@ def render(data: dict[str, list[list]], prev: dict | None, today: dt.date) -> tu
     if not ev:
         return [], snap
     lines = ["📋 <b>Таблица продаж</b>"]
-    for _, ls in ev:
-        lines += [""] + ls
-    touched = [m for m in MARKETS if any(mk == m for mk, _ in ev)]
+    for up, title in ((False, "Новые продажи"), (True, "Допродажи")):
+        group = [ls for _, u, ls in ev if u == up]
+        if group:
+            lines += ["", f"<b>{title}</b>"]
+            for ls in group:
+                lines += [""] + ls
+    touched = [m for m in MARKETS if any(mk == m for mk, _, _ in ev)]
     for m in touched:
         lines += [""] + plan_fact(m, plans.get(m), fact.get(m), today.month)
     return lines, snap
@@ -349,6 +362,7 @@ def context(data: dict[str, list[list]], today: dt.date) -> str:
         f"- {d.title} | {MARKETS.get(d.market, d.market or '—')} | подписан {d.signed or '—'} | {d.service} | "
         f"{'допродажа' if d.upsale else 'новый клиент'} | {d.manager} | {d.source} | договор {_money(d.amount)} | "
         f"оплачено {_money(d.paid) if d.paid else 'нет'} | статус {d.status or '—'}"
+        + (f" | комментарий: {d.comment}" if d.comment else "")
         for d in deals
     ]
     plans = parse_plans(data.get(SALES_WS) or [], today.year, today.month)

@@ -1,6 +1,6 @@
 """Утренний дайджест руководителей: получатели, расписание, сборка, отправка.
 
-Порядок блоков: 💬 WhatsApp → 🗂 Asana → 💰 Мастер-таблица → 💼 Продажи (DIGEST_SALES_FOR) → 💡 Наблюдения.
+Порядок блоков: 💼 Продажи (DIGEST_SALES_FOR) → 💬 WhatsApp → 🗂 Asana → 💰 Мастер-таблица → 💡 Наблюдения.
 Ошибка одного блока не мешает остальным (вместо него — строка «недоступен»).
 
 Получатели (пн–сб, в воскресенье не шлём):
@@ -339,7 +339,7 @@ async def build(
                 sales_ctx += "\n\namoCRM (Lead funnel):\n" + html.unescape(re.sub(r"<[^>]+>", "", "\n".join(amo_lines)))
             # нет ни одной части — блока нет
             if parts:
-                blocks.append("\n".join(["💼 <b>ПРОДАЖИ</b>", ""] + parts))
+                blocks.insert(1, "\n".join(["💼 <b>ПРОДАЖИ</b>", ""] + parts))  # продажи — первыми
 
         if answerer is not None:
             plain = html.unescape(re.sub(r"<[^>]+>", "", "\n\n".join(blocks[1:])))

@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from app import digest_asana, digest_master, digest_sales, digest_whatsapp
+from app import digest_amo, digest_asana, digest_master, digest_sales, digest_whatsapp
 from app.digest_common import MONTHS_GEN
 from app.management_data import read_tables
 from app.wa_monitor import WaMonitorError, analyze, split_lines
@@ -103,7 +103,8 @@ class Built:
     asana_snap: dict | None
     master_snap: dict | None
     context: str = ""
-    sales_snap: dict | None = None  # полные данные для чата «💬 Задать вопрос по дайджесту»
+    sales_snap: dict | None = None
+    amo_snap: dict | None = None  # полные данные для чата «💬 Задать вопрос по дайджесту»
     built_at: dt.datetime | None = None  # момент сбора данных — с него начнётся следующее окно
 
 
@@ -252,6 +253,19 @@ async def build(
         except Exception:  # noqa: BLE001
             logging.exception("Дайджест: таблица продаж недоступна")
 
+    # 📊 amoCRM (только чтение): один сбор на каждое окно получателей блока продаж.
+    amo_days: dict[int, object] = {}
+    if getattr(config, "amocrm_token", ""):
+        from app.amocrm import AmoClient
+
+        for since in sorted({int(starts[r.key].timestamp()) for r in recipients if r.key in sales_for}):
+            try:
+                async with AmoClient(config.amocrm_domain, config.amocrm_token) as api:
+                    amo_days[since] = await digest_amo.collect(api, since)
+            except Exception:  # noqa: BLE001
+                logging.exception("Дайджест: amoCRM недоступен")
+                amo_days[since] = None
+
     async def summarize(gid: str, text: str) -> str:
         cache = store.data["summaries"]
         if gid in cache:
@@ -300,7 +314,7 @@ async def build(
             mlines += ["", "<b>Изменения в таблицах</b>"] + changes
         blocks.append("\n".join(mlines))
 
-        sales_snap, sales_ctx = None, ""
+        sales_snap, sales_ctx, amo_snap = None, "", None
         if r.key in sales_for:
             parts: list[str] = []
             if sales_data is None:
@@ -312,7 +326,18 @@ async def build(
                 except Exception:  # noqa: BLE001
                     logging.exception("Дайджест: не удалось разобрать таблицу продаж")
                     parts = ["📋 Таблица продаж: не удалось разобрать, проверьте листы «Сделки» и «Продажи»"]
-            # здесь же будет часть amoCRM; нет ни одной части — блока нет
+            if getattr(config, "amocrm_token", ""):
+                day = amo_days.get(int(starts[r.key].timestamp()))
+                amo_lines = ["📊 amoCRM недоступен"]
+                if day is not None:
+                    try:
+                        amo_lines, amo_snap = digest_amo.render(day, rec.get("amo"), config.amocrm_domain)
+                    except Exception:  # noqa: BLE001
+                        logging.exception("Дайджест: не удалось собрать часть amoCRM")
+                        amo_lines = ["📊 amoCRM: не удалось собрать сводку"]
+                parts += ([""] if parts else []) + amo_lines
+                sales_ctx += "\n\namoCRM (Lead funnel):\n" + html.unescape(re.sub(r"<[^>]+>", "", "\n".join(amo_lines)))
+            # нет ни одной части — блока нет
             if parts:
                 blocks.append("\n".join(["💼 <b>ПРОДАЖИ</b>", ""] + parts))
 
@@ -334,7 +359,8 @@ async def build(
             "== ASANA: ВСЕ КЛИЕНТСКИЕ ПРОЕКТЫ ==\n" + (_asana_context(asana, local.date()) if asana else "недоступна"),
             "== МАСТЕР-ТАБЛИЦЫ ==\n" + _master_context(markets),
         ] + (["== ПРОДАЖИ (таблица Master Dashboard) ==\n" + sales_ctx] if sales_ctx else []))
-        out.append(Built(r, pack(blocks), asana_snap, master_snap, context, built_at=now, sales_snap=sales_snap))
+        out.append(Built(r, pack(blocks), asana_snap, master_snap, context, built_at=now, sales_snap=sales_snap,
+                         amo_snap=amo_snap))
     store.save()  # кэш сокращённых отчётов и состояние Asana
     return out
 
@@ -364,6 +390,8 @@ def commit(store: DigestStore, b: Built, now: dt.datetime, sent: bool) -> None:
             rec["master"] = b.master_snap
         if b.sales_snap is not None:
             rec["sales"] = b.sales_snap
+        if b.amo_snap is not None:
+            rec["amo"] = b.amo_snap
         # Следующее окно начинается с момента СБОРА данных (08:20), а не отправки (08:30):
         # иначе события между сбором и отправкой не попали бы ни в один дайджест.
         rec["last_sent"] = (b.built_at or now).isoformat()
@@ -374,6 +402,8 @@ def commit(store: DigestStore, b: Built, now: dt.datetime, sent: bool) -> None:
             rec["master"] = b.master_snap
         if "sales" not in rec and b.sales_snap is not None:
             rec["sales"] = b.sales_snap
+        if "amo" not in rec and b.amo_snap is not None:
+            rec["amo"] = b.amo_snap
     store.save()
 
 

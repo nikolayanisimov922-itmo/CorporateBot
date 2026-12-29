@@ -42,7 +42,7 @@ class AmoClient:
         if self._session:
             await self._session.close()
 
-    async def get(self, path: str, params: dict | None = None) -> dict:
+    async def get(self, path: str, params: dict | list | None = None) -> dict:
         """GET; 204 (пусто) → {}. Лимит amoCRM — 7 запросов в секунду."""
         assert self._session is not None
         for attempt in range(4):
@@ -64,10 +64,12 @@ class AmoClient:
                 raise AmoError(f"amoCRM {path}: HTTP {resp.status}: {text}")
         raise AmoError(f"amoCRM {path}: не ответил после повторов")
 
-    async def get_all(self, path: str, key: str, params: dict | None = None, max_pages: int = 40) -> list[dict]:
+    async def get_all(self, path: str, key: str, params: dict | None = None, max_pages: int = 40,
+                      limit: int = 250) -> list[dict]:
         out, page = [], 1
         while page <= max_pages:
-            data = await self.get(path, dict(params or {}, limit=250, page=page))
+            base = list(params.items()) if isinstance(params, dict) else list(params or [])
+            data = await self.get(path, base + [("limit", limit), ("page", page)])
             items = (data.get("_embedded") or {}).get(key) or []
             out.extend(items)
             if not (data.get("_links") or {}).get("next") or not items:

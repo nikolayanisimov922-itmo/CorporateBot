@@ -303,6 +303,13 @@ VACATION_SHEET_ID=1524Y5YhQJX7YZxnZY9bISVXGcxRqNO9KYnvHwBcHLSE        # ЗЕРК
     **amoCRM** (`app/amocrm.py`, `app/handlers/amo.py`): клиент ТОЛЬКО GET, AMOCRM_DOMAIN + AMOCRM_TOKEN
     (долгосрочный токен внешней интеграции). /amo_check (админ) — воронки, этапы с числом сделок и
     бюджетами, поля, теги, примечания + файл amo_structure.json. Воронка — «Lead funnel» (id 9002294).
+    В дайджесте (`app/digest_amo.py`, часть «📊 amoCRM» в «💼 Продажи», только DIGEST_SALES_FOR):
+    новые лиды за окно (без Неразобранного, SUPPLIER, LOOKING FOR A JOB); квалифицированы = переход за окно
+    в Sales qualified и дальше из Неразобранного/Not answering/Negotiation (+N, имена со ссылками);
+    MQL/SQL = события поля Qualification; подписан договор (→ Contract SIGNED); выпали из работы (→ закрыто
+    с причиной STATUS); «в работе» = Negotiation…Contract in Progress, бюджет = стандартное «Бюджет»,
+    сравнение с прошлым дайджестом (rec["amo"]). Воронку USA не трогаем. Горячие лиды и комментарии по
+    допродажам — «в таблице» (НЕ Master Dashboard, там их нет) — ждём ссылку.
     **Кнопка меню «☀️ Отчёт по проектам»** (получатели + админ; админу — профиль Николая):
     тот же дайджест в любой момент, снимок/last_sent НЕ сдвигаются. **Под каждым дайджестом
     кнопка «💬 Задать вопрос по дайджесту»** (dg:ask:<получатель>) → FSM-чат с Claude

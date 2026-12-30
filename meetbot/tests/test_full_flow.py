@@ -716,6 +716,71 @@ class MirrorTests(Base):
         self.assertNotIn("Нью-Йорк", mine[0])
 
 
+EVA = 237635470
+
+
+class SubscriberTests(Base):
+    """Ева получает копию только «Планерки отдел разработки» и «Планерки отдел дизайна»."""
+
+    def meetings(self):
+        FakeTldv.meetings_data = [
+            meeting("d1", "Планерка отдел разработки", 2, [IVAN_MAIL, "muhitdinova.e@ivanogienko.work"]),
+            meeting("d2", "Планёрка отдел дизайна 26.12", 2, [IVAN_MAIL]),
+            meeting("d3", "Планерка маркетинг", 2, [IVAN_MAIL, "muhitdinova.e@ivanogienko.work"]),
+        ]
+        FakeTldv.transcripts = {k: transcript(("Ivan", LONG)) for k in ("d1", "d2", "d3")}
+        FakeTldv.notes_store = {k: {"markdownContent": "итоги " + k} for k in ("d1", "d2", "d3")}
+
+    def test_only_two_series(self):
+        self.meetings()
+        self.cycle()
+        self.cycle()
+        eva = self.bot.texts(EVA)
+        self.assertEqual(len(eva), 2)
+        self.assertTrue(any("итоги d1" in t and "docs.google.com" in t for t in eva))
+        self.assertTrue(any("итоги d2" in t for t in eva))
+        self.assertFalse(any("итоги d3" in t for t in eva))
+        self.assertEqual(len(self.bot.texts(IVAN)), 3)  # Ивану как раньше
+        shared = {title.split(" — ")[0]: emails for title, _, emails in self.google.docs}
+        self.assertIn("muhitdinova.e@ivanogienko.work", shared["Планерка отдел разработки"])
+        self.assertNotIn("muhitdinova.e@ivanogienko.work", shared["Планерка маркетинг"])
+        self.cycle()
+        self.assertEqual(len(self.bot.texts(EVA)), 2)  # без повторов
+
+    def test_not_started_then_backlog(self):
+        self.meetings()
+        self.bot.not_found.add(EVA)
+        self.cycle()
+        self.cycle()
+        self.assertEqual(self.svc.db.meeting("d1").status, "sent")
+        self.assertEqual(len([a for a in self.svc.health.alerts if "Ева" in a and "/start" in a]), 1)
+        self.bot.not_found.clear()
+        out = self.feed(EVA, "/start")
+        self.assertIn("Здравствуйте, Ева", out)
+        self.assertEqual(len([t for t in self.bot.texts(EVA) if "итоги" in t]), 2)
+        self.feed(EVA, "/start")
+        self.assertEqual([t for t in self.bot.texts(EVA) if "итоги" in t], [])  # повторно не шлём
+
+    def test_no_menu_for_eva(self):
+        self.meetings()
+        self.cycle()
+        for text in ("🗓 Последние встречи", "что решили на планерке?", "/status", "/copy_on"):
+            self.assertEqual(self.feed(EVA, text), "", text)
+        self.assertEqual(self.feed(EVA, cb="t:m:d1"), "")
+        self.assertFalse(self.svc.db.get_state("admin_copy"))
+
+    def test_admin_copy_mentions_eva(self):
+        self.feed(NIKOLAY, "/copy_on")
+        self.meetings()
+        self.cycle()
+        copy = [t for t in self.bot.texts(NIKOLAY) if t.startswith("📋") and "итоги d1" in t]
+        self.assertEqual(len(copy), 1)
+        self.assertIn("ушло: Иван, Ева", copy[0])
+
+    def test_status_lists_subscribers(self):
+        self.assertIn("Ева — 237635470", self.feed(NIKOLAY, "/status"))
+
+
 class DigestTests(Base):
     def test_digest_before_recurring_meeting(self):
         self.standard_meetings()

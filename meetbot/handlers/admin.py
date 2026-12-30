@@ -55,6 +55,12 @@ def status_text(config: MeetConfig, svc=None) -> str:
     lines += [f"{'✅' if ok else '⬜'} {name}" for name, ok in config.settings_report()]
     lines += ["", "<b>Руководители</b>:"]
     lines += [f"• {m.name} — {m.tg_id}, {m.email}" for m in MANAGERS]
+    from meetbot.config import SUBSCRIBERS
+
+    if SUBSCRIBERS:
+        lines += ["", "<b>Копии планёрок сотрудникам</b>:"]
+        lines += [f"• {s.name} — {s.tg_id}: " + ", ".join(f"«{html.escape(t)}»" for t in s.series)
+                  for s in SUBSCRIBERS]
     if svc is not None:
         from meetbot.db import parse_iso
 

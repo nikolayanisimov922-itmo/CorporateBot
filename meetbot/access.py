@@ -9,7 +9,7 @@ from aiogram import BaseMiddleware
 from aiogram.filters import Filter
 from aiogram.types import TelegramObject
 
-from meetbot.config import MeetConfig, manager_by_tg, observer
+from meetbot.config import MeetConfig, manager_by_tg, observer, subscriber_by_tg
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,10 @@ class AccessMiddleware(BaseMiddleware):
             on = svc is not None and mirror_enabled(svc.db)
             data["manager"] = observer(user.id) if on else None  # дубль: то же меню, что у руководителей
             data["is_admin"] = True
+        elif subscriber_by_tg(user.id) is not None:
+            data["manager"] = None
+            data["is_admin"] = False
+            data["subscriber"] = subscriber_by_tg(user.id)  # только /start, остальное молча игнорируем
         else:
             log.info("Игнорирую постороннего: %s", user.id)
             return None
@@ -53,6 +57,13 @@ class IsAdmin(Filter):
 
     async def __call__(self, event: TelegramObject, is_admin: bool = False) -> bool:
         return is_admin
+
+
+class IsSubscriber(Filter):
+    """Сотрудник из SUBSCRIBERS (копии своих планёрок)."""
+
+    async def __call__(self, event: TelegramObject, subscriber: Any = None) -> bool:
+        return subscriber is not None
 
 
 class IsManager(Filter):

@@ -18,13 +18,13 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import BufferedInputFile
 
 from app.people import ALL_PEOPLE, match_person
-from meetbot.config import MANAGERS, Manager, MeetConfig
+from meetbot.config import MANAGERS, SUBSCRIBERS, Manager, MeetConfig, Subscriber
 from meetbot.db import Db, MeetingRow, iso, parse_iso, utcnow
 from meetbot.google_api import Google, GoogleNotConfigured, event_emails
 from meetbot.health import Health
 from meetbot.retry import ApiError
 from meetbot.sample import Sanitizer
-from meetbot.textutil import fit_message, fmt_dt, norm_number, parse_date
+from meetbot.textutil import fit_message, fmt_dt, norm_number, parse_date, title_key
 from meetbot.tldv import TldvClient
 from meetbot.tldv_parse import FormatError, clean_summary, meeting_list, parse_meeting, parse_notes, parse_transcript, total_pages
 
@@ -60,6 +60,33 @@ def copies_enabled(db) -> bool:
     return mirror_enabled(db)
 
 
+def subscribers_for(title: str) -> list[Subscriber]:
+    """Кому из сотрудников нужна копия этой встречи (по названию серии)."""
+    key = title_key(title)
+    return [s for s in SUBSCRIBERS if key in {title_key(t) for t in s.series}]
+
+
+async def deliver_subscriber_backlog(db, bot, sub: Subscriber) -> int:
+    """После /start сотрудника — его планёрки за 14 дней, которые до него не дошли."""
+    sent = 0
+    since = utcnow() - dt.timedelta(days=BACKLOG_DAYS)
+    for m in db.sent_since(since):
+        if sub not in subscribers_for(m.title) or sub.tg_id in db.delivered_to(m.id):
+            continue
+        try:
+            msg = await bot.send_message(sub.tg_id, build_message(m, None, db.participants(m.id)),
+                                         parse_mode=None, disable_web_page_preview=True)
+        except (TelegramForbiddenError, TelegramBadRequest) as err:
+            log.warning("Очередь планёрок для %s: %s", sub.name, err)
+            break
+        db.add_delivery(m.id, sub.tg_id, getattr(msg, "message_id", None))
+        sent += 1
+    db.set_state(f"no_start:{sub.tg_id}", False)
+    if sent:
+        log.info("После /start отправлено планёрок из очереди: %s — %d", sub.name, sent)
+    return sent
+
+
 def managers_in(emails: set[str]) -> list[Manager]:
     return [m for m in MANAGERS if m.email.lower() in emails]
 
@@ -92,11 +119,11 @@ async def deliver_backlog(db, bot, mgr: Manager) -> int:
     return sent
 
 
-def build_message(m: MeetingRow, mgr: Manager, participants: list[tuple[str, str]]) -> str:
+def build_message(m: MeetingRow, mgr: Manager | None, participants: list[tuple[str, str]]) -> str:
     """Одно сообщение руководителю: название, дата и время, участники, summary, ссылка (раздел 7)."""
     names = ", ".join(display_name(e, n) for e, n in participants) or "—"
     dur = f" · {round(m.duration_min)} мин" if m.duration_min else ""
-    head = (f"🎧 {m.title}\n🗓 {fmt_dt(m.start, mgr.extra_tz)}{dur}\n👥 {names}\n\n")
+    head = (f"🎧 {m.title}\n🗓 {fmt_dt(m.start, mgr.extra_tz if mgr else '')}{dur}\n👥 {names}\n\n")
     body = m.summary or "Краткого содержания нет."
     if m.summary_source == "ai":
         body = "ℹ️ summary tl;dv не пришло — краткое содержание сделал бот.\n\n" + body
@@ -271,7 +298,8 @@ class Ingestor:
         title = f"{m.title} — {fmt_dt(m.start).split(',')[0]}"
         try:
             url, folder = await self.google.create_doc(title, doc_text(m, participants, transcript),
-                                                       self.config.drive_folder_id, [g.email for g in mgrs])
+                                                       self.config.drive_folder_id,
+                                                       [g.email for g in mgrs] + [s.email for s in subscribers_for(m.title)])
             self.db.update_meeting(m.id, doc_url=url)
             if self.config.drive_folder_id and folder != self.config.drive_folder_id and \
                     not self.db.get_state("folder_warned"):
@@ -307,18 +335,40 @@ class Ingestor:
                     self.db.set_state(key, True)
                     await self.health.alert(f"⚠️ Бот встреч не может написать: {mgr.name} не нажал /start "
                                             "в боте встреч. Его встречи придут сразу, как только нажмёт.")
+        got = [g.name for g in mgrs]
+        for sub in subscribers_for(m.title):  # копия планёрки сотруднику (например, Еве)
+            if sub.tg_id in done:
+                continue
+            try:
+                msg = await self.bot.send_message(sub.tg_id, build_message(m, None, participants),
+                                                  parse_mode=None, disable_web_page_preview=True)
+                self.db.add_delivery(m.id, sub.tg_id, getattr(msg, "message_id", None))
+                done.add(sub.tg_id)
+                got.append(sub.name)
+                log.info("Встреча %s: копия отправлена %s", m.id, sub.name)
+            except (TelegramForbiddenError, TelegramBadRequest) as err:
+                if not is_unreachable(err):
+                    log.warning("Копия встречи %s для %s: %s", m.id, sub.name, err)
+                    continue
+                waiting.append(sub.name)
+                key = f"no_start:{sub.tg_id}"
+                if not self.db.get_state(key):
+                    self.db.set_state(key, True)
+                    await self.health.alert(f"⚠️ Бот встреч не может написать: {sub.name} не нажал(а) /start "
+                                            "в боте встреч. Копии планёрок придут, как только нажмёт.")
         # Встреча считается отправленной: кто не нажал /start, получит её из очереди при /start.
         note = f"ждёт /start: {', '.join(waiting)}" if waiting else ""
         self.db.update_meeting(m.id, status="sent", sent_at=iso(utcnow()), note=note)
-        await self._admin_copy(m, participants, mgrs, done)
+        await self._admin_copy(m, participants, mgrs, done, got)
 
-    async def _admin_copy(self, m: MeetingRow, participants, mgrs: list[Manager], done: set[int]) -> None:
+    async def _admin_copy(self, m: MeetingRow, participants, mgrs: list[Manager], done: set[int],
+                          got: list[str] | None = None) -> None:
         """Николаю — копия того же сообщения (включается /copy_on, выключается /copy_off).
         Одна копия на встречу, даже если на ней были оба руководителя."""
         admin = self.config.admin_id
         if not admin or not copies_enabled(self.db) or admin in done:
             return
-        whom = ", ".join(g.name for g in mgrs)
+        whom = ", ".join(got or [g.name for g in mgrs])
         head = f"📋 Копия для контроля · ушло: {whom}\n\n"
         try:
             msg = await self.bot.send_message(admin, head + build_message(m, replace(mgrs[0], extra_tz=""),

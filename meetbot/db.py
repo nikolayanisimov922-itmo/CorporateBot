@@ -232,6 +232,12 @@ class Db:
         rows = self._all(f"SELECT {','.join(cols)} FROM meetings WHERE id=?", (mid,))
         return self._row(rows[0], with_transcript) if rows else None
 
+    def sent_since(self, since: dt.datetime) -> list[MeetingRow]:
+        """Отправленные встречи, добавленные с даты since (для очереди после /start)."""
+        return [self._row(r, False) for r in self._all(
+            f"SELECT {','.join(LIGHT_COLS)} FROM meetings WHERE status='sent' AND created_at>=? "
+            "ORDER BY started_at", (iso(since),))]
+
     def meetings_in_status(self, *statuses: str) -> list[MeetingRow]:
         q = ",".join("?" * len(statuses))
         return [self._row(r, False) for r in self._all(

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from aiogram import Router
 
-from meetbot.handlers import admin, check, menu, qa, tasks
+from meetbot.handlers import admin, check, menu, qa, subscriber, tasks
 
 
 def setup_routers() -> Router:
@@ -12,4 +12,5 @@ def setup_routers() -> Router:
     root.include_router(check.build_router())
     root.include_router(qa.build_router())
     root.include_router(menu.build_router())
+    root.include_router(subscriber.build_router())
     return root

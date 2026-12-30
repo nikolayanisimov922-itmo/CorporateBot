@@ -42,6 +42,27 @@ MANAGERS: tuple[Manager, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class Subscriber:
+    """Сотрудник, которому приходит копия summary и транскрипта только по своим планёркам.
+    Меню и функций бота у него нет. series — названия встреч (регистр, «ё» и даты не важны)."""
+    key: str
+    name: str
+    tg_id: int
+    email: str
+    series: tuple[str, ...]
+
+
+SUBSCRIBERS: tuple[Subscriber, ...] = (
+    Subscriber("eva", "Ева", 237635470, "muhitdinova.e@" + DOMAIN,
+               ("Планерка отдел разработки", "Планерка отдел дизайна")),
+)
+
+
+def subscriber_by_tg(tg_id: int) -> Subscriber | None:
+    return next((s for s in SUBSCRIBERS if s.tg_id == tg_id), None)
+
+
 def observer(admin_id: int) -> Manager:
     """Дубль для Николая (/copy_on): то же меню и кнопки, видит встречи Ивана и Александра.
     Тестовый режим: в Asana ничего не ставится, сотрудникам ничего не уходит."""
